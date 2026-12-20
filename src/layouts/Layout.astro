@@ -1,4 +1,6 @@
 ﻿---
+import { siteUrl } from '../lib/site';
+
 export interface Props {
   title: string;
   description?: string;
@@ -9,8 +11,8 @@ export interface Props {
 
 const {
   title,
-  description = 'Executive-function support with daily planning, habits, and practical routine scaffolding.',
-  canonical,
+  description = 'Executive-function support: what to do now, the steps toward what comes next, and free time left free.',
+  canonical = siteUrl(Astro.url.pathname, Astro.url),
   ogImage = '/icons/favicon-white.png',
   noindex = false,
 } = Astro.props;
@@ -28,9 +30,9 @@ const {
     <meta name="description" content={description} />
     {canonical && <link rel="canonical" href={canonical} />}
     {noindex && <meta name="robots" content="noindex,nofollow" />}
-    <meta name="theme-color" content="#06b6d4" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f172a" />
-    <meta name="background-color" content="#0f172a" />
+    <meta name="theme-color" content="#f8f5ef" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1b1916" />
+    <meta name="background-color" content="#f8f5ef" />
 
     <meta name="format-detection" content="telephone=no" />
     <meta name="mobile-web-app-capable" content="yes" />

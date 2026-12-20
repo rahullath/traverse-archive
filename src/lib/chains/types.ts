@@ -13,6 +13,10 @@ export interface ChainStep {
   is_required: boolean;
   can_skip_when_late: boolean;
   gate_tags?: string[]; // for Exit Gate steps
+  /** From the user's routine: how much this step matters when time is short. */
+  tier?: "keystone" | "essential" | "optional";
+  /** From the user's routine: template step ids this step must follow. */
+  after?: string[];
 }
 
 /**

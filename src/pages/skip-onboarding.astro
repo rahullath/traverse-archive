@@ -58,7 +58,7 @@ import Layout from '../layouts/Layout.astro';
           if (result.success) {
             status.innerHTML = '<span class="text-accent-success">✅ Success! Redirecting...</span>';
             setTimeout(() => {
-              window.location.href = '/dashboard';
+              window.location.href = '/today';
             }, 1000);
           } else {
             status.innerHTML = `<span class="text-accent-error">❌ Error: ${result.error}</span>`;

@@ -99,22 +99,6 @@ describe("Recalculation Integration Tests", () => {
   });
 
   describe("Graceful Fallback", () => {
-    it("should succeed with default values when DailyContext unavailable", async () => {
-      const dailyContextAvailable = false;
-
-      const defaultValues = {
-        energyState: "medium",
-        substanceFlags: [],
-        mealHistory: [],
-      };
-
-      const recalcParams = dailyContextAvailable
-        ? { energyState: "high" }
-        : defaultValues;
-
-      expect(recalcParams.energyState).toBe("medium");
-      expect(recalcParams.substanceFlags).toEqual([]);
-    });
 
     it("should use empty anchors array if none exist", async () => {
       const anchors: any[] = [];
@@ -324,16 +308,6 @@ describe("Recalculation Integration Tests", () => {
       expect(useExistingChainGenerator).toBe(true);
     });
 
-    it("should use existing WakeRampGenerator", async () => {
-      const useExistingWakeRampGenerator = true;
 
-      expect(useExistingWakeRampGenerator).toBe(true);
-    });
-
-    it("should use existing LocationStateTracker", async () => {
-      const useExistingLocationStateTracker = true;
-
-      expect(useExistingLocationStateTracker).toBe(true);
-    });
   });
 });

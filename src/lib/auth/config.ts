@@ -1,3 +1,4 @@
+import { siteOrigin } from "../site";
 // src/lib/auth/config.ts - Enhanced Supabase client configuration with proper auth settings
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/supabase";
@@ -47,28 +48,8 @@ const createSessionStorage = (): SessionStorage => {
 };
 
 // Get redirect URL based on environment
-const getRedirectURL = (): string => {
-  if (typeof window === "undefined") {
-    const isProd =
-      typeof import.meta !== "undefined" && import.meta.env
-        ? import.meta.env.PROD
-        : process.env.NODE_ENV === "production";
-
-    return isProd
-      ? "https://messy-os.vercel.app/auth/callback"
-      : "http://localhost:4321/auth/callback";
-  }
-
-  const isDev =
-    (typeof import.meta !== "undefined" &&
-      import.meta.env &&
-      import.meta.env.DEV) ||
-    window.location.hostname === "localhost";
-
-  return isDev
-    ? `${window.location.origin}/auth/callback`
-    : "https://messy-os.vercel.app/auth/callback";
-};
+// OAuth / email links come back to the address the user is actually on.
+const getRedirectURL = (): string => `${siteOrigin()}/auth/callback`;
 
 // Default auth configuration
 export const defaultAuthConfig: AuthConfig = {

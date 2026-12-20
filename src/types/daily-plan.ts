@@ -14,11 +14,6 @@ export type TravelMethod = "bike" | "train" | "walk" | "bus";
 
 // V2 Chain-Based Execution imports
 import type { ExecutionChain } from "../lib/chains/types";
-import type {
-  HomeInterval,
-  LocationPeriod,
-} from "../lib/chains/location-state";
-import type { WakeRamp } from "../lib/chains/wake-ramp";
 
 export interface DailyPlan {
   id: string;
@@ -36,12 +31,8 @@ export interface DailyPlan {
   timeBlocks?: TimeBlock[];
   exitTimes?: ExitTime[];
 
-  // V2 Chain-Based Execution fields
-  // Requirements: 12.5, 18.1, 18.2, 18.3, 18.4
+  // In-memory only (not persisted): the chains the blocks came from.
   chains?: ExecutionChain[];
-  wakeRamp?: WakeRamp;
-  locationPeriods?: LocationPeriod[];
-  homeIntervals?: HomeInterval[];
 }
 
 export interface TimeBlock {
@@ -102,6 +93,12 @@ export interface TimeBlockMetadata {
     is_keystone?: boolean;
     [key: string]: unknown;
   };
+
+  // From the user's routine (Plan → your chain)
+  template_step_id?: string;
+  step_tier?: "keystone" | "essential" | "optional";
+  /** template_step_ids this step must follow */
+  step_after?: string[];
 
   // Commitment envelope tracking
   // Requirements: 18.4

@@ -13,8 +13,8 @@ import {
 
 function getDefaultPreferencePatch() {
   return {
-    enabled_modules: ["daily-plan", "habits", "calendar"],
-    module_order: ["daily-plan", "habits", "calendar"],
+    enabled_modules: ["daily-plan", "calendar"],
+    module_order: ["daily-plan", "calendar"],
     accent_color: "#06b6d4",
     ai_personality: "professional",
     ai_proactivity_level: 3,
