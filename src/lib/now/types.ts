@@ -1,0 +1,143 @@
+// The "now" engine: types.
+//
+// Everything here is declared by the user (steps, anchors, intentions) or read
+// from the clock. Nothing is inferred about the person. See
+// docs/ARCHITECTURE_V3.md for the model.
+
+/** How much a step matters when time is short. */
+export type Tier = 'keystone' | 'essential' | 'optional';
+
+/** One-tap, optional, never stored beyond the day. */
+export type EnergyState = 'foggy' | 'overwhelmed' | 'avoiding' | 'low' | 'ready';
+
+export type TimeOfDay = 'morning' | 'afternoon' | 'evening';
+
+export interface Step {
+  id: string;
+  name: string;
+  minutes: number;
+  tier: Tier;
+  /**
+   * Ids of steps that must come before this one ("shower before skincare").
+   * Steps with no constraints float: the user can do them in any order.
+   */
+  after?: string[];
+  /**
+   * The anchor this step prepares for (e.g. "pack bag" for a class).
+   * Undefined means it belongs to the day's activation chain, which is done
+   * once, before whatever comes first.
+   */
+  anchorId?: string;
+  done?: boolean;
+  skipped?: boolean;
+}
+
+export interface Anchor {
+  id: string;
+  title: string;
+  start: Date;
+  end: Date;
+  /** Door-to-door minutes. 0 for home / same place. */
+  travelMinutes: number;
+  /** How late is still acceptable. 0 = strict. */
+  maxLateMinutes: number;
+  /** True for an anchor the user chose from their intentions today. */
+  soft?: boolean;
+}
+
+/**
+ * Something the user would like their week to hold: a project, a book, an
+ * instrument, a film, the park, the laundry. Declared weekly, offered when a
+ * gap or an open day has room for it.
+ */
+export interface Intention {
+  id: string;
+  title: string;
+  kind?: 'making' | 'learning' | 'leisure' | 'chore' | 'social' | 'outdoors' | 'rest';
+  minutes: number;
+  energy: 'low' | 'medium' | 'high';
+  where: 'home' | 'out';
+  timeOfDay?: TimeOfDay[];
+  timesPerWeek: number;
+  doneThisWeek: number;
+}
+
+export interface NowInput {
+  now: Date;
+  state?: EnergyState;
+  anchors: Anchor[];
+  steps: Step[];
+  intentions?: Intention[];
+  /** When the day should wind down (sleep target). Bounds open-day offers. */
+  dayEnd?: Date;
+}
+
+export interface StepView {
+  id: string;
+  name: string;
+  minutes: number;
+  tier: Tier;
+}
+
+export interface AnchorView {
+  id: string;
+  title: string;
+  start: Date;
+  /** Leave by this to arrive on time. Equals start when there's no travel. */
+  leaveBy: Date;
+  /** Start the remaining prep by this to leave on time. */
+  startBy: Date;
+  /** Latest acceptable departure (uses max-late). */
+  latestLeave: Date;
+  travelMinutes: number;
+  soft: boolean;
+}
+
+export interface Shortfall {
+  /** Minutes over, measured against the latest acceptable departure. */
+  minutesShort: number;
+  /** Optional steps the user could drop, largest first. A suggestion only. */
+  suggestedDrops: StepView[];
+  /** Essentials: only dropped if the user explicitly unlocks them. */
+  locked: StepView[];
+  /** True if dropping every optional step makes it work. */
+  fixableWithOptional: boolean;
+  /** True if dropping everything except the keystone makes it work. */
+  fixableAtAll: boolean;
+}
+
+export interface Offer {
+  intention: Intention;
+  /** Why this one, in plain words, for the UI to show. */
+  reason: string;
+}
+
+export type Phase =
+  /** Something is coming up and there's prep to do or time to wait. */
+  | 'toward-anchor'
+  /** Inside an anchor right now. */
+  | 'at-anchor'
+  /** No anchors left today. */
+  | 'open';
+
+export interface NowResult {
+  phase: Phase;
+  /** The next one to three steps the user can do now, order respected. */
+  next: StepView[];
+  /** Whether the keystone is still waiting. */
+  keystonePending: boolean;
+  /** The anchor that matters right now (current or next). */
+  anchor: AnchorView | null;
+  /** The anchor after that, if any: shown as a collapsed card. */
+  later: AnchorView[];
+  /**
+   * Free minutes before the prep has to start. Null when there's no anchor.
+   * Never filled with fake rest; the UI shows it as free time.
+   */
+  slackMinutes: number | null;
+  shortfall: Shortfall | null;
+  /** Up to two intentions that fit the time, state and time of day. */
+  offers: Offer[];
+  /** Minutes of room the offers were picked against. */
+  roomMinutes: number;
+}
