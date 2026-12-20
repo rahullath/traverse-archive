@@ -18,7 +18,6 @@ import {
   removeIntention,
   markIntentionDone,
   loadToday,
-  saveTodayState,
   chooseIntention,
   markTodayStep,
   markUp,
@@ -31,13 +30,12 @@ import {
   UNSTICK_STEPS,
   dayKey,
   markEnded,
-  type EnergyState,
   type Intention,
   type StoredIntention,
   type Suggestion,
 } from '@/lib/now';
 import type { RoutineStep } from '@/lib/chains/routine';
-import { EnergyTap, NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard } from './NowView';
+import { NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard } from './NowView';
 
 type Mode = 'loading' | 'no-plan' | 'error' | 'declare' | 'timeline' | 'skip' | 'helpful';
 
@@ -133,7 +131,6 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   const [clock, setClock] = useState(() => new Date());
   const [openBlock, setOpenBlock] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [energy, setEnergy] = useState<EnergyState | undefined>(undefined);
   const [intentions, setIntentions] = useState<Intention[]>([]);
   const [chosen, setChosen] = useState<{ intentionId: string; start: Date } | null>(null);
   // The user's own chain, used on days with no generated plan.
@@ -192,7 +189,6 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   const readDevice = useCallback(() => {
     setIntentions(loadIntentions());
     const today = loadToday();
-    setEnergy(today.state);
     setChosen(today.chosen ?? null);
     setMarks({ done: today.done, skipped: today.skipped });
     setUpAt(today.upAt);
@@ -384,12 +380,11 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     if (dayEnd && wakeAt && dayEnd <= wakeAt) dayEnd = new Date(dayEnd.getTime() + 24 * 60 * 60_000);
     const daylightEnd = place ? sunsetOn(clock, place.lat, place.lon) ?? undefined : undefined;
     return whatNow({
-      now: clock, state: energy, anchors, steps, intentions,
+      now: clock, anchors, steps, intentions,
       wakeAt, dayEnd, upAt, stuck: !!stuck, daylightEnd,
     });
-  }, [mode, data, clock, energy, intentions, chosen, chosenIntention, routine, marks, wakeDefault, sleepDefault, upAt, stuck, place]);
+  }, [mode, data, clock, intentions, chosen, chosenIntention, routine, marks, wakeDefault, sleepDefault, upAt, stuck, place]);
 
-  const onEnergy = (v?: EnergyState) => { setEnergy(v); saveTodayState(v); };
   const onSaveIntention = (i: StoredIntention) => { saveIntention(i); setIntentions(loadIntentions()); };
   const onRemoveIntention = (id: string) => { removeIntention(id); setIntentions(loadIntentions()); };
   const onChoose = (i: Intention, inMinutes: number) => {
@@ -527,7 +522,6 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         <>
           {!stuck && (
             <>
-              <EnergyTap value={energy} onChange={onEnergy} />
               <NowCard
                 result={now}
                 timeFormat={timeFormat}

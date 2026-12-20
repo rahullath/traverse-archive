@@ -27,6 +27,7 @@ import {
   type ChainPreferences,
 } from "./plan-blocks";
 import { fetchActiveTravelProfiles } from "../travel/location-travel-profiles";
+import { marginFor } from "../chains/margin";
 
 export { carryOverStatus, chainBlocksForPlan, parseChainPreferences } from "./plan-blocks";
 
@@ -87,6 +88,7 @@ export class PlanBuilderService {
       chainCustomSteps: prefs.customSteps,
       chainRoutine: prefs.routine,
       locationTravelProfiles,
+      marginMinutes: marginFor(input.energyState),
       config: { currentLocation },
     });
 

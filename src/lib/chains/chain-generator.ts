@@ -64,6 +64,8 @@ export interface ChainGeneratorOptions {
   /** The user's own chain (Plan → your chain). Replaces template personal steps. */
   chainRoutine?: RoutineStep[] | null;
   locationTravelProfiles?: Map<string, LocationTravelProfile>;
+  /** Spare minutes between the first chain and leaving (from Plan's energy question). */
+  marginMinutes?: number;
   config: ChainGeneratorConfig;
 }
 
@@ -243,6 +245,7 @@ export class ChainGenerator {
           anchor,
           travelDuration,
           day.alreadyThere ? undefined : travelPlan.selectedDepartureTime,
+          options.marginMinutes,
         )
       : day.alreadyThere || !travelPlan.selectedDepartureTime
         ? new Date(anchor.start.getTime() - travelDuration * 60_000)
@@ -367,12 +370,13 @@ export class ChainGenerator {
     anchor: Anchor,
     travelDuration: number,
     selectedDepartureTime?: Date,
+    marginMinutes: number = CHAIN_COMPLETION_BUFFER_MINUTES,
   ): Date {
     if (selectedDepartureTime) {
       return new Date(selectedDepartureTime);
     }
 
-    const totalMinutes = travelDuration + CHAIN_COMPLETION_BUFFER_MINUTES;
+    const totalMinutes = travelDuration + Math.max(0, marginMinutes);
     return new Date(anchor.start.getTime() - totalMinutes * 60 * 1000);
   }
 

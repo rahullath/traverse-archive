@@ -49,7 +49,6 @@ describe("PlanPage", () => {
     addAnchor("TLScontact", "12:45");
     expect(screen.getByRole("list", { name: "anchors for tomorrow" }).querySelectorAll("li")).toHaveLength(2);
     fireEvent.click(screen.getByText("Continue with 2 anchors"));
-    fireEvent.click(screen.getByText("Washed and dressed."));
     fireEvent.click(screen.getByText("A bit foggy."));
 
     // A Teams call: "no travel" comes first and says why.

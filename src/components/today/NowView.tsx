@@ -4,34 +4,11 @@
 // Built on the tv/ primitives and classes — no new visual language.
 
 import React, { useMemo, useState } from 'react';
-import type { EnergyState, Intention, NowResult, StepView, StoredIntention, Suggestion } from '@/lib/now';
+import type { Intention, NowResult, StepView, StoredIntention, Suggestion } from '@/lib/now';
 import { fmtDuration, UNSTICK_STEPS, inputFromTimeBlocks } from '@/lib/now';
 import type { TimeBlock } from '@/types/daily-plan';
 import { formatTime, type TimeFormat } from '@/lib/copy/time';
 import { Seg } from '@/components/tv';
-
-// ─── Energy tap ───────────────────────────────────────────────────────────────
-
-const ENERGY: { value: EnergyState; label: string }[] = [
-  { value: 'foggy', label: 'foggy' },
-  { value: 'overwhelmed', label: 'a lot' },
-  { value: 'avoiding', label: 'avoiding' },
-  { value: 'low', label: 'low' },
-  { value: 'ready', label: 'ready' },
-];
-
-export function EnergyTap({ value, onChange }: { value?: EnergyState; onChange: (v?: EnergyState) => void }) {
-  return (
-    <div className="tv-now-energy" aria-label="energy, optional">
-      <span className="tv-label">energy · optional · forgotten tomorrow</span>
-      <Seg
-        value={value ?? ''}
-        options={ENERGY}
-        onChange={v => onChange(v === value ? undefined : (v as EnergyState))}
-      />
-    </div>
-  );
-}
 
 // ─── Step rows ────────────────────────────────────────────────────────────────
 

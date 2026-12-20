@@ -8,6 +8,7 @@ import type { Register } from '@/lib/copy/voice';
 import { formatTime, type TimeFormat } from '@/lib/copy/time';
 import { deriveBlockState, blockEnv, isKeystoneBlock } from '@/lib/daily-plan/block-render';
 import type { DailyPlan, EnergyState, TimeBlock } from '@/types/daily-plan';
+import { MARGIN_BY_ENERGY } from '@/lib/chains/margin';
 
 type Anchorless = 'choice' | 'suggest' | 'refuse';
 
@@ -231,11 +232,11 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
     setCustomTitle('');
   };
 
-  const next = () => setStep(s => Math.min(s + 1, 4));
+  const next = () => setStep(s => Math.min(s + 1, 3));
   const back = () => {
-    if (step === 3 && travelIdx > 0) { setTravelIdx(i => i - 1); return; }
-    if (step === 4 && anchors.length > 0) { setTravelIdx(anchors.length - 1); setStep(3); return; }
-    if (step === 4 && anchors.length === 0) { setStep(0); return; }
+    if (step === 2 && travelIdx > 0) { setTravelIdx(i => i - 1); return; }
+    if (step === 3 && anchors.length > 0) { setTravelIdx(anchors.length - 1); setStep(2); return; }
+    if (step === 3 && anchors.length === 0) { setStep(0); return; }
     setStep(s => Math.max(s - 1, 0));
   };
 
@@ -243,7 +244,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
   const chooseTravel = (t: TravelChoice) => {
     setAnchors(list => list.map((a, i) => (i === travelIdx ? { ...a, travel: t } : a)));
     setPlan(null);
-    if (editingTravel) { setEditingTravel(false); setStep(4); return; }
+    if (editingTravel) { setEditingTravel(false); setStep(3); return; }
     if (travelIdx < anchors.length - 1) setTravelIdx(i => i + 1);
     else next();
   };
@@ -323,7 +324,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
   };
 
   useEffect(() => {
-    if (step === 4 && !plan && !generating && !genError) generate();
+    if (step === 3 && !plan && !generating && !genError) generate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
@@ -356,7 +357,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
             setPlan(null);
             setGenError(null);
             setMode('wizard');
-            setStep(4);
+            setStep(3);
           }}
         />
       </Page>
@@ -378,7 +379,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
     <Page theme={theme} density={density} motion={motion} active="plan">
       <header className="tv-head">
         <div className="tv-head__date">build a chain · {dayLabel}</div>
-        <div className="tv-head__clock">step {step + 1} of 5</div>
+        <div className="tv-head__clock">step {step + 1} of 4</div>
       </header>
 
       {step === 0 && (
@@ -450,34 +451,14 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
 
       {step === 1 && (
         <PlanStep
-          label="state · minimum viable"
-          title={`What do you need to be, just before ${anchors.length > 1 ? 'the first one' : 'that'}?`}
-          caption="Behavioural activation in one sentence: act first, mood follows. Pick the smallest version that still counts."
-        >
-          {[
-            { label: 'Washed and dressed.', meta: 'standard' },
-            { label: 'Have eaten something.', meta: 'one meal counts' },
-            { label: 'Already outside the flat.', meta: 'biggest threshold first' },
-            { label: 'Emotionally braced. Not in bed.', meta: 'low day' },
-          ].map(o => (
-            <button key={o.label} className="tv-btn" onClick={next}>
-              <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>{o.label}</span>
-              <span className="tv-btn__hint">{o.meta}</span>
-            </button>
-          ))}
-        </PlanStep>
-      )}
-
-      {step === 2 && (
-        <PlanStep
           label="ramp · how much time you need"
           title={day === 'today' ? 'And how is the energy?' : 'How do you expect to feel tomorrow?'}
-          caption="This sets how much room the chain leaves you. Not a personality test — you can change it on the day."
+          caption="This sets the spare time between finishing the chain and leaving, in case things take longer. Nothing else."
         >
           {([
-            { k: 'high', label: 'Clear and ready.', meta: '75 min ramp' },
-            { k: 'medium', label: 'A bit foggy.', meta: '90 min ramp' },
-            { k: 'low', label: 'Running on empty.', meta: '120 min · rest valid' },
+            { k: 'high', label: 'Clear and ready.', meta: `${MARGIN_BY_ENERGY.high} min spare` },
+            { k: 'medium', label: 'A bit foggy.', meta: `${MARGIN_BY_ENERGY.medium} min spare` },
+            { k: 'low', label: 'Running on empty.', meta: `${MARGIN_BY_ENERGY.low} min spare` },
           ] as const).map(o => (
             <button key={o.k} className="tv-btn" onClick={() => { setEnergy(o.k); next(); }}>
               <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>{o.label}</span>
@@ -487,7 +468,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
         </PlanStep>
       )}
 
-      {step === 3 && travelFor && (
+      {step === 2 && travelFor && (
         <PlanStep
           label={`travel · ${anchors.length > 1 ? `${travelIdx + 1} of ${anchors.length}` : 'reusable location profile'}`}
           title={`How do you get to ${travelFor.title}?`}
@@ -529,7 +510,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
         </PlanStep>
       )}
 
-      {step === 4 && (
+      {step === 3 && (
         <PlanResult
           anchors={anchors}
           day={day}
@@ -538,7 +519,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
           onWake={setWake}
           onSleep={setSleep}
           onAnchorType={(key, t) => setAnchors(list => list.map(a => (a.key === key ? { ...a, type: t } : a)))}
-          onChangeTravel={i => { setTravelIdx(i); setEditingTravel(true); setStep(3); }}
+          onChangeTravel={i => { setTravelIdx(i); setEditingTravel(true); setStep(2); }}
           plan={plan}
           generating={generating}
           error={genError}
@@ -549,7 +530,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
         />
       )}
 
-      {step > 0 && step < 4 && (
+      {step > 0 && step < 3 && (
         <button className="tv-btn tv-btn--ghost" onClick={back}>
           <span>← back one step</span>
           <span className="tv-btn__hint" />

@@ -29,9 +29,9 @@ const opts = {
 const anchor = (id: string, title: string, start: Date, end: Date, where?: string) =>
   ({ id, title, start, end, type: 'appointment', must_attend: true, location: where, location_label: where }) as any;
 
-async function build(anchors: any[]) {
+async function build(anchors: any[], extra: Record<string, unknown> = {}) {
   const gen = new ChainGenerator();
-  const rows = chainBlocksForPlan(await gen.generateChainsForDate(anchors, opts), 'p', gen);
+  const rows = chainBlocksForPlan(await gen.generateChainsForDate(anchors, { ...opts, ...extra }), 'p', gen);
   return rows.map(r => ({
     name: r.activity_name,
     type: r.activity_type,
@@ -99,5 +99,15 @@ describe('a day with two anchors', () => {
       anchor('b', 'TLScontact', at(15), at(16), 'City Centre'),
     ]);
     expect(rows.filter(r => r.type === 'travel')).toHaveLength(4);
+  });
+
+  it("the energy answer sets the spare time before leaving, and nothing else", async () => {
+    const tls = [anchor('tls', 'TLScontact', at(12, 45), at(13, 45), 'City Centre')];
+    const chainEnd = async (margin: number) =>
+      (await build(tls, { marginMinutes: margin })).filter(r => r.type !== 'travel' && r.role !== 'anchor').reduce((t, r) => Math.max(t, +r.end), 0);
+    expect(new Date(await chainEnd(20))).toEqual(at(11, 55)); // leave 12:15 − 20
+    expect(new Date(await chainEnd(75))).toEqual(at(11, 0)); //  leave 12:15 − 75
+    const travel = (await build(tls, { marginMinutes: 75 })).find(r => r.type === 'travel')!;
+    expect(travel.start).toEqual(at(12, 15));
   });
 });
