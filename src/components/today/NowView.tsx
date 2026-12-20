@@ -8,7 +8,7 @@ import type { Intention, NowResult, StepView, StoredIntention, Suggestion } from
 import { fmtDuration, UNSTICK_STEPS, inputFromTimeBlocks } from '@/lib/now';
 import type { TimeBlock } from '@/types/daily-plan';
 import { formatTime, type TimeFormat } from '@/lib/copy/time';
-import { Seg } from '@/components/tv';
+import { Seg, HelpQuiet } from '@/components/tv';
 
 // ─── Step rows ────────────────────────────────────────────────────────────────
 
@@ -397,6 +397,7 @@ export function Unstick({
           <span>I’m already up — just give me one thing</span><span className="tv-btn__hint">→</span>
         </button>
       </div>
+      <HelpQuiet />
     </section>
   );
 }
