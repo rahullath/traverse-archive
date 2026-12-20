@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Page, Setting, Seg, Card, Button } from '@/components/tv';
+import { Page, Setting, Seg, Card, Button, HelpCard } from '@/components/tv';
 
 type Theme = 'daylight' | 'lamp';
 type Motion = 'full' | 'off';
@@ -126,6 +126,8 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
 
         {deleting && <DeleteAccount onCancel={() => setDeleting(false)} />}
       </section>
+
+      <HelpCard />
 
       <Card variant="quote" style={{ marginTop: 16 }}>
         <div className="tv-label">a note</div>

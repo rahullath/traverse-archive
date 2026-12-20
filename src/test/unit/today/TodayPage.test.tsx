@@ -253,6 +253,7 @@ describe("TodayPage — open day", () => {
 
     fireEvent.click(screen.getByText("Can’t get going?"));
     expect(screen.getByText("Sit up. Both feet on the floor.")).toBeTruthy();
+    expect(screen.getByText("If this is more than stuck")).toBeTruthy();
     expect(screen.queryByText("Chain done.")).toBeNull();
     fireEvent.click(screen.getByText("Done"));
     expect(screen.getByText("Stand up and get a glass of water.")).toBeTruthy();
