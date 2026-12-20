@@ -69,6 +69,7 @@ export class PlanBuilderService {
         input.date,
         input.userId,
         this.supabase,
+        { calendar: input.useCalendar !== false },
       ),
       this.loadChainPreferences(input.userId),
       fetchActiveTravelProfiles(this.supabase, input.userId),

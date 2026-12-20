@@ -73,12 +73,43 @@ function calculateDefaultWakeTime(preferred?: string): string {
   return `${String(now.getHours()).padStart(2, '0')}:${String(roundedMinute).padStart(2, '0')}`;
 }
 
-function todayAt(hhmm: string): Date {
-  const [h, m] = hhmm.split(':').map(Number);
+type PlanDay = 'today' | 'tomorrow';
+
+/** Local midnight of the chosen day. */
+function dayStart(day: PlanDay): Date {
   const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  if (day === 'tomorrow') d.setDate(d.getDate() + 1);
+  return d;
+}
+
+function dayAt(day: PlanDay, hhmm: string): Date {
+  const [h, m] = hhmm.split(':').map(Number);
+  const d = dayStart(day);
   d.setHours(h, m, 0, 0);
   return d;
 }
+
+/** The chosen day as YYYY-MM-DD in the user's own timezone. */
+function dayParam(day: PlanDay): string {
+  const d = dayStart(day);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Evenings plan tomorrow by default; mornings and afternoons plan today. */
+function defaultDay(): PlanDay {
+  return new Date().getHours() >= 17 ? 'tomorrow' : 'today';
+}
+
+interface PlannedAnchor extends AnchorChoice {
+  key: string;
+  travel: TravelChoice | null;
+}
+
+let anchorSeq = 0;
+const anchorKey = () => `a${Date.now().toString(36)}${(anchorSeq++).toString(36)}`;
+
+const fieldStyle: React.CSSProperties = { border: '1px solid var(--rule-strong)', padding: '6px 8px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--mono)', fontSize: 13 };
 
 // ─── Main ───────────────────────────────────────────────────────────────────
 
@@ -105,19 +136,22 @@ export default function PlanPage(props: Props) {
 function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'clock', anchorless, wakeDefault, sleepDefault }: Props) {
   const [mode, setMode] = useState<'wizard' | 'empty'>('wizard');
   const [step, setStep] = useState(0);
-  const [anchor, setAnchor] = useState<AnchorChoice | null>(null);
+  const [day, setDay] = useState<PlanDay>(defaultDay);
+  const [anchors, setAnchors] = useState<PlannedAnchor[]>([]);
+  const [travelIdx, setTravelIdx] = useState(0);
   const [energy, setEnergy] = useState<EnergyState | null>(null);
-  const [travel, setTravel] = useState<TravelChoice | null>(null);
 
   const [events, setEvents] = useState<CalendarEventOption[]>([]);
   const [profiles, setProfiles] = useState<TravelProfile[]>([]);
 
   const [customTitle, setCustomTitle] = useState('');
-  const [customTime, setCustomTime] = useState(() => minutesFromNow(120));
+  const [customTime, setCustomTime] = useState(() => (defaultDay() === 'tomorrow' ? '10:00' : minutesFromNow(120)));
   const [anchorError, setAnchorError] = useState<string | null>(null);
   const [customDuration, setCustomDuration] = useState(60);
 
-  const [wake, setWake] = useState(() => calculateDefaultWakeTime(wakeDefault));
+  const [wake, setWake] = useState(() => (defaultDay() === 'tomorrow'
+    ? (wakeDefault && HHMM.test(wakeDefault) ? wakeDefault : '07:00')
+    : calculateDefaultWakeTime(wakeDefault)));
   const [sleep, setSleep] = useState(() => (sleepDefault && HHMM.test(sleepDefault) ? sleepDefault : '23:00'));
 
   const [addingProfile, setAddingProfile] = useState(false);
@@ -128,31 +162,88 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
   const [genError, setGenError] = useState<string | null>(null);
   const [plan, setPlan] = useState<DailyPlan | null>(null);
 
+  const dayLabel = day === 'today' ? 'today' : 'tomorrow';
+
+  // Calendar events for the chosen day that are still ahead.
   useEffect(() => {
-    const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
-    const endOfDay = new Date(); endOfDay.setHours(23, 59, 59, 999);
+    const start = dayStart(day);
+    const end = new Date(start); end.setHours(23, 59, 59, 999);
+    let live = true;
     const loadEvents = () =>
-      fetch(`/api/calendar/events?start_date=${startOfDay.toISOString()}&end_date=${endOfDay.toISOString()}`)
+      fetch(`/api/calendar/events?start_date=${start.toISOString()}&end_date=${end.toISOString()}`)
         .then(r => r.ok ? r.json() : { events: [] })
         .then(d => {
+          if (!live) return;
           const now = Date.now();
-          // Only events still ahead of us can be anchors.
           setEvents(((d.events ?? []) as CalendarEventOption[]).filter(ev => +new Date(ev.start_time) > now));
         })
         .catch(() => {});
     loadEvents();
-    // Pull fresh events from linked calendars in the background, then refresh.
-    fetch('/api/calendar/sync', { method: 'POST' })
-      .then(r => { if (r.ok) loadEvents(); })
-      .catch(() => {});
+    return () => { live = false; };
+  }, [day]);
+
+  useEffect(() => {
+    // Pull fresh events from linked calendars once, in the background.
+    fetch('/api/calendar/sync', { method: 'POST' }).catch(() => {});
     fetch('/api/location-travel-profiles')
       .then(r => r.ok ? r.json() : { profiles: [] })
       .then(d => setProfiles(d.profiles ?? []))
       .catch(() => {});
   }, []);
 
+  const pickDay = (d: PlanDay) => {
+    if (d === day) return;
+    setDay(d);
+    // Anchors belong to a day: switching days starts the list over.
+    setAnchors([]);
+    setAnchorError(null);
+    setPlan(null);
+    if (d === 'tomorrow') {
+      setCustomTime('10:00');
+      setWake(w => (wakeDefault && HHMM.test(wakeDefault) ? wakeDefault : w < '05:00' || w > '11:00' ? '07:00' : w));
+    } else {
+      setCustomTime(minutesFromNow(120));
+      setWake(calculateDefaultWakeTime(wakeDefault));
+    }
+  };
+
+  const addAnchor = (a: AnchorChoice) => {
+    setAnchors(list => {
+      if (list.some(x => x.title === a.title && x.startISO === a.startISO)) return list;
+      return [...list, { ...a, key: anchorKey(), travel: null }].sort((x, y) => +new Date(x.startISO) - +new Date(y.startISO));
+    });
+    setPlan(null);
+  };
+  const removeAnchor = (key: string) => { setAnchors(list => list.filter(x => x.key !== key)); setPlan(null); };
+
+  const addCustom = () => {
+    if (!customTitle.trim()) { setAnchorError('Give it a name first — anything works.'); return; }
+    const start = dayAt(day, customTime);
+    if (start.getTime() <= Date.now()) {
+      setAnchorError("That time has already passed today — pick a later time, or plan tomorrow.");
+      return;
+    }
+    setAnchorError(null);
+    const end = new Date(start.getTime() + customDuration * 60000);
+    addAnchor({ title: customTitle.trim(), startISO: start.toISOString(), endISO: end.toISOString(), type: suggestAnchorType(customTitle) });
+    setCustomTitle('');
+  };
+
   const next = () => setStep(s => Math.min(s + 1, 4));
-  const back = () => setStep(s => Math.max(s - 1, 0));
+  const back = () => {
+    if (step === 3 && travelIdx > 0) { setTravelIdx(i => i - 1); return; }
+    if (step === 4 && anchors.length > 0) { setTravelIdx(anchors.length - 1); setStep(3); return; }
+    if (step === 4 && anchors.length === 0) { setStep(0); return; }
+    setStep(s => Math.max(s - 1, 0));
+  };
+
+  /** Travel is asked once per anchor; after the last one, build. */
+  const chooseTravel = (t: TravelChoice) => {
+    setAnchors(list => list.map((a, i) => (i === travelIdx ? { ...a, travel: t } : a)));
+    setPlan(null);
+    if (travelIdx < anchors.length - 1) setTravelIdx(i => i + 1);
+    else next();
+  };
 
   const addProfile = async () => {
     if (!draftLabel.trim()) return;
@@ -161,10 +252,11 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ label: draftLabel.trim(), travel_minutes: draftMinutes }),
     }).catch(() => null);
+    setDraftLabel(''); setDraftMinutes(20); setAddingProfile(false);
     if (res?.ok) {
       const { profile } = await res.json();
       setProfiles(p => [...p, profile]);
-      setTravel({
+      chooseTravel({
         label: profile.label,
         totalMinutes: profile.travel_minutes,
         maxLateMinutes: profile.strict_by_default ? 0 : 5,
@@ -172,43 +264,42 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
         sameLocation: false,
       });
     }
-    setDraftLabel(''); setDraftMinutes(20); setAddingProfile(false);
-    next();
   };
 
   const generate = async () => {
     setGenerating(true);
     setGenError(null);
     try {
-      const wakeTime = todayAt(HHMM.test(wake) ? wake : calculateDefaultWakeTime(wakeDefault));
-      let sleepTime = todayAt(HHMM.test(sleep) ? sleep : '23:00');
+      const wakeTime = dayAt(day, HHMM.test(wake) ? wake : '07:00');
+      let sleepTime = dayAt(day, HHMM.test(sleep) ? sleep : '23:00');
       if (sleepTime <= wakeTime) sleepTime = new Date(sleepTime.getTime() + 24 * 60 * 60000);
 
       const energyState: EnergyState = energy ?? 'medium';
 
-      const manualAnchor = anchor ? {
-        title: anchor.title,
-        start_time: anchor.startISO,
-        end_time: anchor.endISO,
+      const manualAnchors = anchors.map(a => ({
+        title: a.title,
+        start_time: a.startISO,
+        end_time: a.endISO,
         // "Same location" means no travel: don't save it as a travel profile.
-        location: travel?.sameLocation ? null : travel?.label ?? null,
-        location_label: travel?.sameLocation ? null : travel?.label ?? null,
-        max_late_minutes: travel?.maxLateMinutes ?? 0,
-        location_travel_minutes: travel?.sameLocation ? 0 : (travel?.totalMinutes ?? 0),
-        departure_slots: travel?.departureSlots ?? [],
-        anchor_type: anchor.type,
+        location: a.travel?.sameLocation ? null : a.travel?.label ?? null,
+        location_label: a.travel?.sameLocation ? null : a.travel?.label ?? null,
+        max_late_minutes: a.travel?.maxLateMinutes ?? 0,
+        location_travel_minutes: a.travel?.sameLocation ? 0 : (a.travel?.totalMinutes ?? 0),
+        departure_slots: a.travel?.departureSlots ?? [],
+        anchor_type: a.type,
         must_attend: true,
         notes: null,
-      } : undefined;
+      }));
 
       const res = await fetch('/api/daily-plan/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          date: dayParam(day),
           wakeTime: wakeTime.toISOString(),
           sleepTime: sleepTime.toISOString(),
           energyState,
-          manualAnchor,
+          manualAnchors,
           replaceManualAnchors: true,
         }),
       });
@@ -233,11 +324,18 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
+  const daySwitch = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <span className="tv-ui-s">planning</span>
+      <Seg value={day} options={[{ value: 'today', label: 'today' }, { value: 'tomorrow', label: 'tomorrow' }]} onChange={v => pickDay(v as PlanDay)} />
+    </div>
+  );
+
   if (mode === 'empty') {
     return (
       <Page theme={theme} density={density} motion={motion} active="plan">
         <header className="tv-head">
-          <div className="tv-head__date">no fixed anchor</div>
+          <div className="tv-head__date">no fixed anchor · {dayLabel}</div>
           <div className="tv-head__clock">{formatTime(new Date(), timeFormat)}</div>
         </header>
         <EmptyContent
@@ -250,9 +348,8 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
           }}
           onGentleStart={() => {
             // No anchor: the server builds a gentle home "free activation" chain.
-            setAnchor(null);
+            setAnchors([]);
             setEnergy(e => e ?? 'low');
-            setTravel(null);
             setPlan(null);
             setGenError(null);
             setMode('wizard');
@@ -263,75 +360,76 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
     );
   }
 
+  const travelFor = anchors[travelIdx];
+
   return (
     <Page theme={theme} density={density} motion={motion} active="plan">
       <header className="tv-head">
-        <div className="tv-head__date">build a chain</div>
+        <div className="tv-head__date">build a chain · {dayLabel}</div>
         <div className="tv-head__clock">step {step + 1} of 5</div>
       </header>
 
       {step === 0 && (
         <PlanStep
-          label="anchor · one external event"
-          title="What is one external thing in the next 2–8 hours?"
-          caption="A class, a shift, a friend coming over, the sunset, the cat's dinner. Anything that happens whether you act or not."
+          label="anchors · what's fixed"
+          title={day === 'today' ? 'What is fixed for the rest of today?' : 'What is fixed tomorrow?'}
+          caption="A class, a shift, a friend coming over, the cat's dinner. Things that happen whether you act or not. Add as many as the day has."
         >
-          {events.map(ev => (
+          {daySwitch}
+
+          {anchors.length > 0 && (
+            <ol className="tv-plan-anchors" aria-label={`anchors for ${dayLabel}`}>
+              {anchors.map(a => (
+                <li key={a.key}>
+                  <span className="tv-mono tv-plan-anchors__time">{formatTime(a.startISO, timeFormat)}</span>
+                  <span className="tv-serif tv-plan-anchors__title">{a.title}</span>
+                  <button type="button" className="tv-close" aria-label={`remove ${a.title}`} onClick={() => removeAnchor(a.key)}>×</button>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          {events.filter(ev => !anchors.some(a => a.title === ev.title && +new Date(a.startISO) === +new Date(ev.start_time))).map(ev => (
             <button key={ev.id} className="tv-btn" onClick={() => {
-              setAnchor({ title: ev.title, startISO: ev.start_time, endISO: ev.end_time, type: suggestAnchorType(ev.title) });
-              next();
+              addAnchor({ title: ev.title, startISO: ev.start_time, endISO: ev.end_time, type: suggestAnchorType(ev.title) });
             }}>
-              <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>{ev.title} · {formatTime(ev.start_time, timeFormat)}</span>
+              <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>+ {ev.title} · {formatTime(ev.start_time, timeFormat)}</span>
               <span className="tv-btn__hint">from calendar</span>
             </button>
           ))}
+
           <div className="tv-card">
-            <div className="tv-label">or type your own</div>
+            <div className="tv-label">{anchors.length ? 'add another' : 'type one'}</div>
             <input
               className="tv-ui"
-              placeholder="What, and when — e.g. Linguistics lecture"
+              placeholder="What — e.g. Linguistics lecture"
+              aria-label="anchor name"
               value={customTitle}
               onChange={e => setCustomTitle(e.target.value)}
-              style={{ border: '1px solid var(--rule-strong)', padding: '10px 12px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--serif)', fontSize: 15, width: '100%', boxSizing: 'border-box', marginBottom: 8 }}
+              onKeyDown={e => { if (e.key === 'Enter') addCustom(); }}
+              style={{ ...fieldStyle, padding: '10px 12px', fontFamily: 'var(--serif)', fontSize: 15, width: '100%', boxSizing: 'border-box', marginBottom: 8 }}
             />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <span className="tv-ui-s">at</span>
-              <input
-                type="time"
-                value={customTime}
-                onChange={e => setCustomTime(e.target.value)}
-                style={{ border: '1px solid var(--rule-strong)', padding: '6px 8px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--mono)', fontSize: 13 }}
-              />
+              <input type="time" aria-label="anchor time" value={customTime} onChange={e => setCustomTime(e.target.value)} style={fieldStyle} />
               <span className="tv-ui-s">for</span>
-              <select
-                aria-label="anchor duration"
-                value={customDuration}
-                onChange={e => setCustomDuration(Number(e.target.value))}
-                style={{ border: '1px solid var(--rule-strong)', padding: '6px 8px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--mono)', fontSize: 13 }}
-              >
+              <select aria-label="anchor duration" value={customDuration} onChange={e => setCustomDuration(Number(e.target.value))} style={fieldStyle}>
                 {DURATIONS.map(d => <option key={d} value={d}>{d < 60 ? `${d} min` : `${d / 60}${d % 60 ? '.5' : ''} h`}</option>)}
               </select>
             </div>
             <div className="tv-actions">
               {anchorError && <p className="tv-prose" role="alert" style={{ margin: '8px 0 0', fontSize: 15 }}>{anchorError}</p>}
-              <Button variant="primary" hint="→" onClick={() => {
-                if (!customTitle.trim()) { setAnchorError('Give it a name first — anything works.'); return; }
-                const start = todayAt(customTime);
-                if (start.getTime() <= Date.now()) {
-                  setAnchorError("That time has already passed today — pick a time that's still ahead.");
-                  return;
-                }
-                setAnchorError(null);
-                const end = new Date(start.getTime() + customDuration * 60000);
-                setAnchor({ title: customTitle.trim(), startISO: start.toISOString(), endISO: end.toISOString(), type: suggestAnchorType(customTitle) });
-                next();
-              }}>
-                Use this anchor
-              </Button>
+              <Button hint="+" onClick={addCustom}>Add this anchor</Button>
             </div>
           </div>
+
+          {anchors.length > 0 && (
+            <Button variant="primary" hint="→" onClick={() => { setTravelIdx(0); next(); }}>
+              {anchors.length === 1 ? 'Continue with this anchor' : `Continue with ${anchors.length} anchors`}
+            </Button>
+          )}
           <button className="tv-btn tv-btn--quiet" onClick={() => setMode('empty')}>
-            <span>I don't have one today</span>
+            <span>Nothing fixed {dayLabel}</span>
             <span className="tv-btn__hint">go to anchor-less</span>
           </button>
           <ChainEditor />
@@ -341,7 +439,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
       {step === 1 && (
         <PlanStep
           label="state · minimum viable"
-          title="What do you need to be, just before that?"
+          title={`What do you need to be, just before ${anchors.length > 1 ? 'the first one' : 'that'}?`}
           caption="Behavioural activation in one sentence: act first, mood follows. Pick the smallest version that still counts."
         >
           {[
@@ -361,8 +459,8 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
       {step === 2 && (
         <PlanStep
           label="ramp · how much time you need"
-          title="And how is the energy?"
-          caption="This sets how much room the chain leaves you. Not a personality test."
+          title={day === 'today' ? 'And how is the energy?' : 'How do you expect to feel tomorrow?'}
+          caption="This sets how much room the chain leaves you. Not a personality test — you can change it on the day."
         >
           {([
             { k: 'high', label: 'Clear and ready.', meta: '75 min ramp' },
@@ -377,25 +475,19 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
         </PlanStep>
       )}
 
-      {step === 3 && (
+      {step === 3 && travelFor && (
         <PlanStep
-          label="travel · reusable location profile"
-          title="How do you get there, and how long does it take?"
+          label={`travel · ${anchors.length > 1 ? `${travelIdx + 1} of ${anchors.length}` : 'reusable location profile'}`}
+          title={`How do you get to ${travelFor.title}?`}
           caption="Pick a saved profile, or add a new one — reusable later in Settings → Travel. Home and same-location anchors skip this."
         >
           {profiles.map(p => (
-            <button key={p.id} className="tv-btn" onClick={() => {
-              setTravel({ label: p.label, totalMinutes: p.travel_minutes, maxLateMinutes: p.strict_by_default ? 0 : 5, departureSlots: p.departure_slots, sameLocation: false });
-              next();
-            }}>
+            <button key={p.id} className="tv-btn" onClick={() => chooseTravel({ label: p.label, totalMinutes: p.travel_minutes, maxLateMinutes: p.strict_by_default ? 0 : 5, departureSlots: p.departure_slots, sameLocation: false })}>
               <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>{p.label}</span>
               <span className="tv-btn__hint">{p.travel_minutes} min{p.strict_by_default ? ' · strict' : ''}</span>
             </button>
           ))}
-          <button className="tv-btn" onClick={() => {
-            setTravel({ label: 'Same location', totalMinutes: 0, maxLateMinutes: 0, departureSlots: [], sameLocation: true });
-            next();
-          }}>
+          <button className="tv-btn" onClick={() => chooseTravel({ label: 'Same location', totalMinutes: 0, maxLateMinutes: 0, departureSlots: [], sameLocation: true })}>
             <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>Same location — no travel</span>
             <span className="tv-btn__hint">0 min · no block</span>
           </button>
@@ -412,16 +504,11 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
                 placeholder="Label — e.g. Home → Library"
                 value={draftLabel}
                 onChange={e => setDraftLabel(e.target.value)}
-                style={{ border: '1px solid var(--rule-strong)', padding: '10px 12px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--serif)', fontSize: 15, width: '100%', boxSizing: 'border-box', marginBottom: 8 }}
+                style={{ ...fieldStyle, padding: '10px 12px', fontFamily: 'var(--serif)', fontSize: 15, width: '100%', boxSizing: 'border-box', marginBottom: 8 }}
               />
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="tv-ui-s">total travel (min)</span>
-                <input
-                  type="number"
-                  value={draftMinutes}
-                  onChange={e => setDraftMinutes(Number(e.target.value))}
-                  style={{ width: 64, border: '1px solid var(--rule-strong)', padding: '6px 8px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--mono)', fontSize: 13 }}
-                />
+                <input type="number" value={draftMinutes} onChange={e => setDraftMinutes(Number(e.target.value))} style={{ ...fieldStyle, width: 64 }} />
               </div>
               <div className="tv-actions">
                 <Button variant="primary" hint="strict by default" onClick={addProfile}>Save profile</Button>
@@ -434,12 +521,13 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
 
       {step === 4 && (
         <PlanResult
-          anchor={anchor}
+          anchors={anchors}
+          day={day}
           wake={wake}
           sleep={sleep}
           onWake={setWake}
           onSleep={setSleep}
-          onAnchorType={(t) => setAnchor(a => (a ? { ...a, type: t } : a))}
+          onAnchorType={(key, t) => setAnchors(list => list.map(a => (a.key === key ? { ...a, type: t } : a)))}
           plan={plan}
           generating={generating}
           error={genError}
@@ -462,7 +550,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
 
 // ─── Sub-components ─────────────────────────────────────────────────────────
 
-const timeInputStyle: React.CSSProperties = { border: '1px solid var(--rule-strong)', padding: '6px 8px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--mono)', fontSize: 13 };
+const timeInputStyle = fieldStyle;
 
 function PlanStep({ label, title, caption, children }: {
   label: string; title: string; caption: string; children: React.ReactNode;
@@ -477,13 +565,14 @@ function PlanStep({ label, title, caption, children }: {
   );
 }
 
-function PlanResult({ anchor, wake, sleep, onWake, onSleep, onAnchorType, plan, generating, error, timeFormat, onRetry, onOpen, onBack }: {
-  anchor: AnchorChoice | null;
+function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAnchorType, plan, generating, error, timeFormat, onRetry, onOpen, onBack }: {
+  anchors: PlannedAnchor[];
+  day: PlanDay;
   wake: string;
   sleep: string;
   onWake: (v: string) => void;
   onSleep: (v: string) => void;
-  onAnchorType: (t: AnchorType) => void;
+  onAnchorType: (key: string, t: AnchorType) => void;
   plan: DailyPlan | null;
   generating: boolean;
   error: string | null;
@@ -516,7 +605,7 @@ function PlanResult({ anchor, wake, sleep, onWake, onSleep, onAnchorType, plan, 
     <div className="tv-prompt" style={{ borderTop: 'none', paddingTop: 0 }}>
       <div className="tv-label">chain · written down</div>
       <h2 className="tv-prompt__title" style={{ fontSize: 26 }}>
-        Here is your {anchor ? 'chain' : 'day'}. <em style={{ fontStyle: 'italic', color: 'var(--ink-soft)' }}>Copy it down if you like.</em>
+        Here is {day === 'today' ? 'your' : "tomorrow's"} {anchors.length ? 'chain' : 'day'}. <em style={{ fontStyle: 'italic', color: 'var(--ink-soft)' }}>Copy it down if you like.</em>
       </h2>
 
       {timing && (
@@ -564,19 +653,21 @@ function PlanResult({ anchor, wake, sleep, onWake, onSleep, onAnchorType, plan, 
           <span className="tv-ui-s">sleep</span>
           <input type="time" aria-label="sleep time" value={sleep} onChange={e => onSleep(e.target.value)} style={timeInputStyle} />
         </div>
-        {anchor && (
-          <div style={{ marginTop: 10 }}>
-            <div className="tv-ui-s" style={{ marginBottom: 4 }}>{anchor.title} is a…</div>
-            <Seg value={anchor.type} options={ANCHOR_TYPES} onChange={(v) => onAnchorType(v as AnchorType)} />
+        {anchors.map(a => (
+          <div key={a.key} style={{ marginTop: 10 }}>
+            <div className="tv-ui-s" style={{ marginBottom: 4 }}>{a.title} is a…</div>
+            <Seg value={a.type} options={ANCHOR_TYPES} onChange={(v) => onAnchorType(a.key, v as AnchorType)} />
           </div>
-        )}
+        ))}
         <div className="tv-actions">
           <Button hint="rebuild" onClick={onRetry}>Rebuild the chain</Button>
         </div>
       </details>
 
       <div className="tv-actions">
-        <Button variant="primary" hint="→ live" onClick={onOpen}>Open this in Today</Button>
+        {day === 'today'
+          ? <Button variant="primary" hint="→ live" onClick={onOpen}>Open this in Today</Button>
+          : <Button variant="primary" hint="ready" onClick={onOpen}>Done — it'll be on Today tomorrow</Button>}
         <Button hint="back" onClick={onBack}>Change something</Button>
       </div>
 
@@ -604,7 +695,7 @@ function minutesFromNow(minAhead: number): string {
 /** First of the given HH:MM slots still ≥ minAhead minutes away, else now + fallback. */
 function nextSlot(slots: string[], minAhead: number, fallbackAhead: number): string {
   const limit = Date.now() + minAhead * 60000;
-  const hit = slots.find(t => todayAt(t).getTime() >= limit);
+  const hit = slots.find(t => dayAt('today', t).getTime() >= limit);
   return hit ?? minutesFromNow(fallbackAhead);
 }
 

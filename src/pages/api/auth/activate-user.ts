@@ -74,7 +74,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
           success: true,
           message: waitlistMessage || "User already activated",
           isNewUser: false,
-          redirectTo: "/dashboard",
+          redirectTo: "/today",
         }),
         {
           headers: { "Content-Type": "application/json" },

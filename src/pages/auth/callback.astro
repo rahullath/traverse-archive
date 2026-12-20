@@ -186,9 +186,9 @@ if (error) {
         if (response.ok) {
           const result = await response.json();
           console.log('✅ Session synced with server successfully:', result);
-          updateStatus('Welcome back!', `Redirecting to dashboard...`);
-          document.getElementById('spinner').style.display = 'none';
-          setTimeout(() => window.location.href = '/dashboard', 1500);
+          updateStatus('Signed in', 'Opening today…');
+          // Middleware sends anyone who hasn't finished onboarding there first.
+          window.location.replace('/today');
         } else {
           const errorData = await response.json().catch(() => ({ error: 'Unknown error' }));
           console.error('❌ Failed to sync session with server:', errorData);

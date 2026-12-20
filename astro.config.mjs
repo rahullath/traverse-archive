@@ -6,6 +6,17 @@ import vercel from "@astrojs/vercel";
 export default defineConfig({
   integrations: [react(), tailwind()],
   output: "server",
+  // Retired routes. Declared here so Vercel redirects them at the edge even
+  // when no page exists (middleware doesn't run for unmatched paths there).
+  redirects: {
+    "/dashboard": { status: 301, destination: "/today" },
+    "/daily-plan": { status: 301, destination: "/plan" },
+    "/habits": { status: 301, destination: "/settings" },
+    "/calendar": { status: 301, destination: "/settings/calendar" },
+    "/profile": { status: 301, destination: "/settings" },
+    "/billing": { status: 301, destination: "/settings" },
+    "/import": { status: 301, destination: "/settings" },
+  },
   adapter: vercel(),
   // Middleware is now automatically detected from src/middleware.ts
   // See: https://docs.astro.build/en/guides/middleware/

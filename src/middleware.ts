@@ -12,7 +12,7 @@ const REDIRECTS: Record<string, string> = {
   "/import":     "/settings",
 };
 
-export const onRequest = defineMiddleware(
+const route = defineMiddleware(
   async ({ url, cookies, redirect }, next) => {
     const { pathname } = url;
 
@@ -119,3 +119,17 @@ export const onRequest = defineMiddleware(
     return next();
   },
 );
+
+// API answers are per-user and change with every tap: never let a browser,
+// proxy or service worker keep one and hand it back later.
+export const onRequest = defineMiddleware(async (context, next) => {
+  const response = (await route(context, next)) as Response;
+  if (context.url.pathname.startsWith("/api/")) {
+    try {
+      response.headers.set("Cache-Control", "no-store");
+    } catch {
+      // Redirect responses have immutable headers; nothing to cache there.
+    }
+  }
+  return response;
+});
