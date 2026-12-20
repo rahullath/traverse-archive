@@ -350,6 +350,11 @@
 .tv-pager-dots span { width: 18px; height: 1px; background: var(--rule-strong); display: inline-block; }
 .tv-pager-dots span[aria-current="true"] { background: var(--ink); }
 
+/* — Touch responsiveness — no tap delay, visible press on every control — */
+.tv-app button, .tv-app input, .tv-app summary, .tv-app a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.tv-close:active:not(:disabled), .tv-seg button:active { opacity: 0.55; }
+.tv-seg button { transition: background 80ms ease, color 80ms ease; }
+
 /* — Close button — */
 .tv-close {
   font-family: var(--mono);
@@ -619,8 +624,15 @@ body .tv-app .tv-now-pick--on { color: var(--ink) !important; }
 .tv-chain__row { padding: var(--space-3) 0; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: var(--space-2); }
 .tv-chain__line { display: flex; align-items: center; gap: var(--space-2); }
 .tv-chain__line--meta { flex-wrap: wrap; justify-content: space-between; padding-left: 36px; }
-.tv-chain__move { display: flex; flex-direction: column; width: 28px; align-items: center; line-height: 1.2; }
-.tv-chain__move button:disabled { opacity: 0.3; }
+.tv-chain__move { display: flex; flex-direction: column; width: 36px; align-items: stretch; }
+.tv-chain__move button:disabled { opacity: 0.25; }
+.tv-chain__tap { min-width: 36px; min-height: 22px; font-size: 15px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.tv-chain__line > .tv-chain__tap { min-height: 36px; font-size: 18px; }
+.tv-chain__link { min-height: 32px; padding: 0 4px; }
+.tv-chain__status { margin: 0; text-align: center; min-height: 1.4em; }
+.tv-chain__row--moved { animation: tvChainMoved 520ms ease-out; }
+@keyframes tvChainMoved { from { background: var(--paper-deep); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .tv-chain__row--moved { animation: none; } }
 .tv-chain__name { flex: 1; min-width: 0; font-family: var(--serif); font-size: 16px; }
 .tv-chain__min { width: 52px; text-align: right; font-family: var(--mono); font-size: 13px; }
 .tv-chain__link--on { color: var(--accent); }

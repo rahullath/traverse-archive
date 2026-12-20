@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import type { MirrorData } from '@/types/triage';
 import type { TimeBlock } from '@/types/daily-plan';
 import type { Register } from '@/lib/copy/voice';
@@ -152,8 +152,11 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     };
   }, []);
 
+  // First load shows "loading"; later reloads (after recalc, state tap) swap
+  // the data in place so the screen never blanks.
+  const loaded = useRef(false);
   const load = useCallback(async () => {
-    setMode('loading');
+    if (!loaded.current) setMode('loading');
     try {
       const res = await fetch('/api/daily-plan/mirror');
       if (res.status === 404) { setMode('no-plan'); return; }
@@ -161,7 +164,13 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
       const d: MirrorData = await res.json();
       if (!Array.isArray(d.time_blocks)) { setMode('error'); return; }
       setData(d);
-      setMode(d.show_state_prompt ? 'declare' : 'timeline');
+      const first = !loaded.current;
+      setMode(m => {
+        // Stay on whatever sheet the user has open (skip, etc.); otherwise settle.
+        if (!['loading', 'declare', 'error', 'no-plan'].includes(m)) return m;
+        return d.show_state_prompt && (first || m === 'declare') ? 'declare' : 'timeline';
+      });
+      loaded.current = true;
     } catch {
       setMode('error');
     }
