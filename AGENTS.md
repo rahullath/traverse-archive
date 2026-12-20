@@ -81,6 +81,10 @@ traverse is not a productivity or habit tracker. Habits (UI, API, Loop import, t
 
 traverse is donation-funded. There is no trial, subscription or paywall, and access is never gated on billing state. The only funding surface is an optional donation link on `/settings`, shown when `PUBLIC_DONATION_URL` is set. Do not add billing gates or pressure-style nudges.
 
+### Site address
+
+Never hard-code a domain. Use `siteOrigin()` / `siteUrl()` from `src/lib/site.ts`; `PUBLIC_SITE_URL` pins it, otherwise the request origin is used. Sitemap and robots.txt are generated (`src/pages/sitemap.xml.ts`, `robots.txt.ts`).
+
 ### Database
 
 - Supabase PostgreSQL with RLS enabled on all user-facing tables

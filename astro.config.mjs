@@ -27,7 +27,8 @@ export default defineConfig({
     },
   },
   // PWA configuration
-  site: "https://messy-os.vercel.app", // Replace with your actual domain
+  // Canonical address comes from PUBLIC_SITE_URL (see src/lib/site.ts); unset = request origin.
+  site: process.env.PUBLIC_SITE_URL || undefined,
   base: "/",
   trailingSlash: "ignore",
   build: {

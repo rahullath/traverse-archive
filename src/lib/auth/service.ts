@@ -1,5 +1,6 @@
 // src/lib/auth/service.ts - Enhanced authentication service
 import { authClient } from "./config";
+import { siteOrigin } from "../site";
 import type {
   User,
   SignUpData,
@@ -167,12 +168,7 @@ class AuthenticationService {
 
     return withNetworkAwareRetry(
       async () => {
-        const redirectTo =
-          typeof window !== "undefined"
-            ? `${window.location.origin}/auth/callback`
-            : import.meta.env.PROD
-              ? "https://messy-os.vercel.app/auth/callback"
-              : "http://localhost:4321/auth/callback";
+        const redirectTo = `${siteOrigin()}/auth/callback`;
 
         const { data, error } = await this.client.auth.signInWithOAuth({
           provider,

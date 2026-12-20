@@ -6,13 +6,11 @@ import { createServerClient } from '../lib/supabase/server';
 
 const supabase = createServerClient(Astro.cookies);
 const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
-const canonical = 'https://messy-os.vercel.app/';
 ---
 
 <Layout
   title="traverse — what now?"
   description="For days when starting, sequencing and switching are the hard part. traverse answers one question — what now? — around the things your day hangs on. Free, no streaks, no tracking."
-  canonical={canonical}
 >
   <div class="tv-app" data-theme="daylight">
     <main class="tv-page tv-landing tv-fade">
