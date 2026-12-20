@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { ServerAuth } from "../../../lib/auth/simple-multi-user";
 import { createPlanBuilderService } from "../../../lib/daily-plan/plan-builder";
+import { carryOverStatus } from "../../../lib/daily-plan/plan-blocks";
 import {
   getDailyPlanByDate,
   deleteDailyPlan,
@@ -9,7 +10,7 @@ import {
   getTimeBlocksByPlan,
   updateTimeBlock,
 } from "../../../lib/daily-plan/database";
-import type { PlanInput, TimeBlock } from "../../../types/daily-plan";
+import type { DailyPlan, PlanInput, TimeBlock } from "../../../types/daily-plan";
 import type { Location } from "../../../types/uk-student-travel";
 
 /**
@@ -109,7 +110,7 @@ export const POST: APIRoute = async ({ cookies }) => {
         existingPlan.id,
       );
       completedBlocks = oldBlocks.filter(
-        (block) => block.status === "completed",
+        (block) => block.status === "completed" || block.status === "skipped",
       );
       console.log(
         "[Recalculate] Found",
@@ -147,48 +148,19 @@ export const POST: APIRoute = async ({ cookies }) => {
     // Race between plan generation and timeout
     const plan = await Promise.race([planPromise, timeoutPromise]);
 
-    // Preserve completion state from old plan (Requirement 23.4)
-    if (completedBlocks.length > 0 && plan.timeBlocks) {
-      console.log(
-        "[Recalculate] Preserving completion state for matching blocks",
+    // Carry over what the user already did or chose to skip. Recalculating
+    // moves every start time, so match by step, not by time.
+    const newBlocks: TimeBlock[] = (plan as DailyPlan).timeBlocks ?? [];
+    const carried = carryOverStatus(completedBlocks, newBlocks);
+    if (carried.length > 0) {
+      await Promise.all(
+        carried.map(({ id, status }) =>
+          updateTimeBlock(serverAuth.supabase, id, { status }),
+        ),
       );
-
-      // Create a map of completed blocks by start_time for efficient lookup
-      const completedByStartTime = new Map<string, TimeBlock>();
-      for (const completedBlock of completedBlocks) {
-        const startTimeKey = completedBlock.startTime.toISOString();
-        completedByStartTime.set(startTimeKey, completedBlock);
-      }
-
-      // Match new blocks with completed blocks by start_time
-      const updatePromises: Promise<TimeBlock>[] = [];
-      for (const newBlock of plan.timeBlocks) {
-        const startTimeKey = newBlock.startTime.toISOString();
-        const matchingCompletedBlock = completedByStartTime.get(startTimeKey);
-
-        if (matchingCompletedBlock) {
-          console.log(
-            "[Recalculate] Preserving completed status for block:",
-            newBlock.id,
-            "at",
-            startTimeKey,
-          );
-          updatePromises.push(
-            updateTimeBlock(serverAuth.supabase, newBlock.id, {
-              status: "completed",
-            }),
-          );
-        }
-      }
-
-      // Update all matching blocks in parallel
-      if (updatePromises.length > 0) {
-        await Promise.all(updatePromises);
-        console.log(
-          "[Recalculate] Preserved completion state for",
-          updatePromises.length,
-          "blocks",
-        );
+      for (const { id, status } of carried) {
+        const b = newBlocks.find((x) => x.id === id);
+        if (b) b.status = status;
       }
     }
 

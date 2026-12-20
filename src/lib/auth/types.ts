@@ -13,31 +13,12 @@ export interface User {
   session: Session;
 }
 
-// Token balance information
-export interface TokenBalance {
-  balance: number;
-  total_earned: number;
-  total_spent: number;
-  trial_start_date?: string;
-  trial_end_date?: string;
-}
-
-// Trial status information
-export interface TrialStatus {
-  isActive: boolean;
-  daysRemaining: number;
-  tokensRemaining: number;
-  expiresAt: Date;
-}
-
 // Authentication state interface
 export interface AuthState {
   user: User | null;
   session: Session | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  tokenBalance: TokenBalance | null;
-  trialStatus: TrialStatus | null;
   error: string | null;
 }
 
@@ -54,14 +35,6 @@ export interface AuthContextType extends AuthState {
     provider: "google" | "github" | "apple",
   ) => Promise<{ url: string } | null>;
   signOut: () => Promise<boolean>;
-
-  // Token management
-  refreshTokenBalance: () => Promise<void>;
-  deductTokens: (
-    amount: number,
-    description: string,
-    metadata?: any,
-  ) => Promise<boolean>;
 
   // User data management
   refreshUserData: () => Promise<void>;

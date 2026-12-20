@@ -6,8 +6,8 @@ function getDefaultPreferences() {
   return {
     theme: "dark",
     accent_color: "#8b5cf6",
-    enabled_modules: ["daily-plan", "habits", "calendar"],
-    module_order: ["daily-plan", "habits", "calendar"],
+    enabled_modules: ["daily-plan", "calendar"],
+    module_order: ["daily-plan", "calendar"],
     dashboard_layout: {},
     ai_personality: "professional",
     ai_proactivity_level: 3,
@@ -19,10 +19,6 @@ function getDefaultPreferences() {
     keystone_activity: null,
     max_late_minutes_default: 0,
     strict_late_default: true,
-    subscription_status: "trial",
-    trial_end_date: new Date(
-      Date.now() + 30 * 24 * 60 * 60 * 1000,
-    ).toISOString(),
   };
 }
 

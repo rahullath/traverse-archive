@@ -16,8 +16,6 @@ MeshOS is an executive-function support app built for people who struggle with t
 - `npm run format:check` — Check formatting without writing
 - `npm test` — Run all tests (Vitest, single run)
 - `npm run test:watch` — Run tests in watch mode
-- `npm run test:habits:unit` — Run only habit/streak unit tests
-- `npm run test:habits:all` — Run all habit tests (unit, integration, e2e, performance)
 - `vitest --run path/to/file.test.ts` — Run a single test file
 - `npm run db:reset` — Reset local Supabase database
 - `npm run db:generate-types` — Regenerate `src/types/supabase.ts` from Supabase schema (update project ID first)
@@ -39,7 +37,7 @@ Configured in `tsconfig.json` and `vitest.config.ts`:
 
 1. **Server-side (API routes and middleware):** `createServerAuth(cookies)` from `src/lib/auth/simple-multi-user.ts` returns a `ServerAuth` instance. Call `serverAuth.requireAuth()` to get the authenticated user or throw. Access `serverAuth.supabase` for a user-scoped Supabase client. This is the pattern used in all API routes.
 
-2. **Client-side (React components):** `AuthProvider` in `src/lib/auth/context.tsx` wraps the app. Use `useAuth()` to access user, session, token balance, trial status, and auth actions.
+2. **Client-side (React components):** `AuthProvider` in `src/lib/auth/context.tsx` wraps the app. Use `useAuth()` to access user, session and auth actions.
 
 `user_id` is always derived from the server session, never trusted from client payload.
 
@@ -59,39 +57,36 @@ This is the most complex subsystem. The mental model:
 
 - **Anchors** (`src/lib/anchors/`): Fixed external commitments (class, appointment, etc.) extracted from calendar events or manually added. Classified by type: `class | seminar | workshop | appointment | other`.
 
-- **Chains** (`src/lib/chains/`): Execution chains generated backward from anchor start time. Each chain contains a **commitment envelope** with five steps: `prep → travel_there → anchor → travel_back → recovery`. The `ChainGenerator` orchestrates this, incorporating travel duration, chain templates per anchor type, energy level, and daily context.
+- **Chains** (`src/lib/chains/`): Execution chains generated backward from anchor start time. Each chain contains a **commitment envelope** with five steps: `prep → travel_there → anchor → travel_back → recovery`. The `ChainGenerator` orchestrates this, incorporating travel duration, chain templates per anchor type, the user's own chain, and energy level.
 
 - **Exit Gate** (`src/lib/chains/exit-gate.ts`): A boolean checklist (keys, phone, meds, bag, etc.) that must be satisfied before the user leaves for an anchor.
 
-- **Wake Ramp** (`src/lib/chains/wake-ramp.ts`): Mandatory startup sequence after waking. Duration varies by energy level (75–120 min). Skipped if plan starts 2+ hours after wake time.
+- **Plan Builder** (`src/lib/daily-plan/plan-builder.ts`, pure parts in `plan-blocks.ts`): anchors + chains, nothing else. It does not fill the day with focus blocks, meals, buffers or rest — free time stays free and the now engine decides what to show. Don't add filler back.
 
-- **Daily Context** (`src/lib/context/daily-context.ts`): Aggregates yesterday's habit data (D-1, never same-day) into context that informs chain generation — substances, meds, hygiene, meals, energy flags, and duration priors.
-
-- **Plan Builder** (`src/lib/daily-plan/plan-builder.ts`): Orchestrates plan generation. Takes wake/sleep time, energy state, and anchors, then produces time blocks including chains, wake ramp, and meal placements. Meal placement follows anchor-aware scheduling with 3-hour minimum gap and defined meal windows.
+- **Your chain** (`src/lib/chains/routine.ts`, `/api/chain-routine`, Plan → "your chain"): the user's own steps, tiers (keystone / needed / if time), order and "after" links, stored in `preferences.chain_routine`. Replaces template personal steps; runs Today directly on no-plan days.
 
 ### Daily Plan API
 
 `POST /api/daily-plan/generate` is the primary entry point. Requires `wakeTime`, `sleepTime`, `energyState`. If no calendar or manual anchors exist for the day, returns a `422` with `MANUAL_ANCHOR_REQUIRED`. Regeneration is idempotent — existing plans for the same user/day are replaced.
 
-### Habits Module
+### Now Engine (`src/lib/now/`)
 
-- CRUD via `src/pages/api/habits/` endpoints
-- Streak calculation in `src/lib/habits/streaks.ts`
-- Habit note parsing via `src/lib/habits/note-parser.ts` (extracts structured data from free-text notes)
-- Semantic classification via `src/lib/habits/taxonomy.ts`
-- Import from Loop Habits CSV via `src/lib/import/enhanced-loop-habits-v2.ts` with dedup/merge logic
-- Analytics dashboard with completion rates, heatmaps, streak timelines, cross-habit correlations
+The core of Today. `whatNow()` is a pure function: clock + optional state tap + anchors + chain steps + weekly intentions → next steps, the one time that matters (start-by / leave-by), free time as free time, a shortfall the user decides on, and intention offers. `inputFromTimeBlocks()` adapts persisted `time_blocks` (it collapses the plan builder's per-anchor duplicate prep chains into one activation chain). Read `docs/ARCHITECTURE_V3.md` before changing it; tests in `src/test/unit/now/` are real-day scenarios and define "correct".
+
+### No habits, no tracking
+
+traverse is not a productivity or habit tracker. Habits (UI, API, Loop import, the D-1 "daily context") were removed; `/habits*` redirects to `/settings`, which points people who want a tracker to Loop Habit Tracker. Don't add streaks, scores or tracking back.
 
 ### Funding (no billing)
 
-traverse is donation-funded. There is no trial, subscription or paywall, and access is never gated on billing state. `getBillingSnapshot()` in `src/lib/billing/subscription.ts` always returns `isAccessAllowed: true` and is kept only for legacy readers. The only funding surface is an optional donation link on `/settings`, shown when `PUBLIC_DONATION_URL` is set. Do not add billing gates or pressure-style nudges.
+traverse is donation-funded. There is no trial, subscription or paywall, and access is never gated on billing state. The only funding surface is an optional donation link on `/settings`, shown when `PUBLIC_DONATION_URL` is set. Do not add billing gates or pressure-style nudges.
 
 ### Database
 
 - Supabase PostgreSQL with RLS enabled on all user-facing tables
 - Migrations in `supabase/migrations/` (sequential timestamp naming)
 - Generated types in `src/types/supabase.ts`
-- Key tables: `profiles`, `user_preferences`, `user_tokens`, `token_transactions`, `habits`, `habit_entries`, `daily_plans`, `time_blocks`, `exit_times`, `manual_anchors`, `calendar_events`, `calendar_sources`, `waitlist`
+- Key tables: `profiles`, `user_preferences`, `daily_plans`, `time_blocks`, `exit_times`, `manual_anchors`, `calendar_events`, `calendar_sources`, `waitlist`. Habit and token tables are dropped by `20261220000000_drop_habits_and_tokens.sql`.
 
 ### Styling
 
@@ -115,4 +110,4 @@ Vitest with jsdom environment. Setup file at `src/test/setup.ts`. Tests are orga
 
 ## Current Focus
 
-Active stabilization targets: Daily Plan (chain view, exit-gate flow, manual anchors), Habits (import, dedupe, logging, streaks), and Account/Settings. Modules like finance, health, and content exist in the schema but are out of scope for current reliability work.
+Active targets: the now engine and the Today page built on it (see `docs/ARCHITECTURE_V3.md`), Plan (manual anchors, chain steps), calendar sync, and Account/Settings. Modules like finance, health, and content exist in the schema but are out of scope for current reliability work.

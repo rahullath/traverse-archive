@@ -95,8 +95,21 @@ export const GET: APIRoute = async ({ cookies }) => {
       currentTime,
     );
 
+    // Keystone for the now engine. Separate query so a missing column on an
+    // older database can't break the rest of the payload.
+    const { data: keystoneRow } = await serverAuth.supabase
+      .from("user_preferences")
+      .select("keystone_activity")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    const keystone =
+      typeof keystoneRow?.keystone_activity === "string"
+        ? keystoneRow.keystone_activity
+        : null;
+
     // Build mirror data payload
     const mirrorData: MirrorData = {
+      keystone,
       time_blocks: enrichedBlocks,
       timing_signals: timingSignals,
       runway,

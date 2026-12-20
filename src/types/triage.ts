@@ -105,6 +105,8 @@ export interface FilteredTimeline {
  * Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 5.1, 5.2, 5.3, 5.4
  */
 export interface MirrorData {
+  /** user_preferences.keystone_activity, for the now engine */
+  keystone?: string | null;
   /** Time blocks for display */
   time_blocks: TimeBlock[];
   /** Envelope-level timing signals for explicit start/leave/anchor guidance */

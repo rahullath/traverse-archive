@@ -1,0 +1,81 @@
+---
+/* Dev-only preview of Today with fixture data, no Supabase needed.
+   Scenarios: /dev/now?s=free, short, two, open, at */
+import TodayPage from '../../components/today/TodayPageContent';
+if (import.meta.env.PROD) return Astro.redirect('/');
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>today · preview</title>
+  <script is:inline>
+    (function () {
+      const s = new URLSearchParams(location.search).get('s') || 'free';
+      const inMin = (m) => new Date(Date.now() + m * 60000).toISOString();
+      let order = 0;
+      const step = (id, name, start, mins, required, anchor, role) => ({
+        id, planId: 'p', activityName: name, activityType: 'task', isFixed: true, sequenceOrder: order++,
+        status: 'pending', startTime: inMin(start), endTime: inMin(start + mins),
+        metadata: { role: { type: role || 'chain-step', required, chain_id: 'c-' + anchor }, anchor_id: anchor },
+      });
+      const anchor = (id, title, start, mins, travel) => [
+        { id: 't-' + id, planId: 'p', activityName: 'Travel', activityType: 'travel', isFixed: true, sequenceOrder: order++,
+          status: 'pending', startTime: inMin(start - travel), endTime: inMin(start),
+          metadata: { anchor_id: id, commitment_envelope: { envelope_id: 'e', envelope_type: 'travel_there' } } },
+        { id: 'a-' + id, planId: 'p', activityName: title, activityType: 'commitment', isFixed: true, sequenceOrder: order++,
+          status: 'pending', startTime: inMin(start), endTime: inMin(start + mins), activityId: id,
+          metadata: { anchor_id: id, anchor_title: title, role: { type: 'anchor', required: true },
+            timing_signals: { travel_duration_minutes: travel, max_late_minutes: 5 } } },
+        { id: 'r-' + id, planId: 'p', activityName: 'Recovery', activityType: 'buffer', isFixed: true, sequenceOrder: order++,
+          status: 'pending', startTime: inMin(start + mins + travel), endTime: inMin(start + mins + travel + 30),
+          metadata: { anchor_id: id, role: { type: 'recovery', required: false } } },
+      ];
+      const chain = (a, t0) => [
+        step('cat', 'Feed cat', t0, 5, true, a), step('bath', 'Bathroom', t0 + 5, 10, true, a),
+        step('brush', 'Brush teeth', t0 + 15, 5, true, a), step('shower', 'Shower', t0 + 20, 15, false, a),
+        step('skin', 'Skincare', t0 + 35, 10, false, a), step('eat', 'Cook and eat', t0 + 45, 20, false, a),
+        step('gate-' + a, 'Exit gate: keys, phone, meds', t0 + 65, 5, true, a, 'exit-gate'),
+      ];
+      const plans = {
+        free: [...chain('lec', 150), ...anchor('lec', 'Lecture', 260, 120, 40)],
+        short: [...chain('lec', 0), ...anchor('lec', 'Lecture', 75, 120, 40)],
+        two: [...chain('lec', 150), ...anchor('lec', 'Lecture', 260, 60, 40),
+              step('gate2', 'Exit gate', 400, 5, true, 'gp', 'exit-gate'), ...anchor('gp', 'GP appointment', 430, 30, 20)],
+        at: [...anchor('lec', 'Lecture', -20, 90, 40), ...anchor('gp', 'GP appointment', 200, 30, 20)],
+      };
+      const blocks = plans[s];
+      const monday = new Date(); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+      const p = (n) => String(n).padStart(2, '0');
+      if (!localStorage.getItem('traverse.intentions')) localStorage.setItem('traverse.intentions', JSON.stringify({
+        v: 1, week: monday.getFullYear() + '-' + p(monday.getMonth() + 1) + '-' + p(monday.getDate()), done: { guitar: 1 },
+        items: [
+          { id: 'guitar', title: 'Guitar', kind: 'learning', minutes: 30, energy: 'medium', where: 'home', timesPerWeek: 3 },
+          { id: 'laundry', title: 'Laundry', kind: 'chore', minutes: 45, energy: 'low', where: 'home', timesPerWeek: 1 },
+          { id: 'park', title: 'Walk in the park', kind: 'outdoors', minutes: 60, energy: 'low', where: 'out', timesPerWeek: 2 },
+        ],
+      }));
+      const real = window.fetch.bind(window);
+      window.fetch = (url, init) => {
+        const u = String(url);
+        if (u === '/api/daily-plan/mirror') {
+          return Promise.resolve(blocks
+            ? new Response(JSON.stringify({ keystone: 'shower', show_state_prompt: false, time_blocks: blocks, timing_signals: [], runway: null, triage_state: { active: false } }), { status: 200 })
+            : new Response('{}', { status: 404 }));
+        }
+        if (u.startsWith('/api/')) return Promise.resolve(new Response('{}', { status: 200 }));
+        return real(url, init);
+      };
+    })();
+  </script>
+</head>
+<body style="margin:0;padding:0;">
+  <TodayPage client:only="react" voice="plain" />
+</body>
+</html>
+
+<style is:global>
+  @import '../../styles/tokens.css';
+  body { margin: 0; padding: 0; }
+</style>
