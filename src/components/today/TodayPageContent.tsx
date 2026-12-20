@@ -155,14 +155,29 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   // First load shows "loading"; later reloads (after recalc, state tap) swap
   // the data in place so the screen never blanks.
   const loaded = useRef(false);
-  const load = useCallback(async () => {
+  const loading = useRef(false);
+  // Step statuses the user set that the server hasn't confirmed yet. A reload
+  // that lands mid-save must not put the old status back on screen.
+  const unsaved = useRef(new Map<string, TimeBlock['status']>());
+  const loadAgain = useRef(false);
+  const load = useCallback(async (): Promise<void> => {
+    // One fetch at a time; a request made meanwhile runs once after it, so a
+    // reload after a recalculation is never swallowed by an older one.
+    if (loading.current) { loadAgain.current = true; return; }
+    loading.current = true;
     if (!loaded.current) setMode('loading');
     try {
-      const res = await fetch('/api/daily-plan/mirror');
+      const res = await fetch('/api/daily-plan/mirror', { cache: 'no-store' });
       if (res.status === 404) { setMode('no-plan'); return; }
       if (!res.ok) { setMode('error'); return; }
       const d: MirrorData = await res.json();
       if (!Array.isArray(d.time_blocks)) { setMode('error'); return; }
+      if (unsaved.current.size) {
+        d.time_blocks = d.time_blocks.map(b => {
+          const status = unsaved.current.get(b.id);
+          return status ? { ...b, status } : b;
+        });
+      }
       setData(d);
       const first = !loaded.current;
       setMode(m => {
@@ -173,10 +188,37 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
       loaded.current = true;
     } catch {
       setMode('error');
+    } finally {
+      loading.current = false;
     }
+    if (loadAgain.current) { loadAgain.current = false; await load(); }
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // Coming back to the tab (phone unlocked, back button, another tab) shows
+  // the day as it is now, not as it was when the page was last open.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      setClock(new Date());
+      const today = loadToday();
+      setIntentions(loadIntentions());
+      setEnergy(today.state);
+      setChosen(today.chosen ?? null);
+      setMarks({ done: today.done, skipped: today.skipped });
+      if (loaded.current) load();
+    };
+    const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) refresh(); };
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('pageshow', onPageShow);
+    return () => {
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('pageshow', onPageShow);
+    };
+  }, [load]);
 
   useEffect(() => {
     if (mode !== 'no-plan' || routine) return;
@@ -214,12 +256,14 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     setActionError(null);
     setBlockStatus(id, status);
     setOpenBlock(null);
+    unsaved.current.set(id, status);
     const r = await mutate(
       `/api/time-blocks/${id}/complete`,
       'PATCH',
       status === 'skipped' ? { status, skip_reason: 'user_skipped' } : { status },
       `block-${id}-${status}`,
     );
+    unsaved.current.delete(id);
     if (!r.ok) {
       setBlockStatus(id, prevStatus);
       setActionError({

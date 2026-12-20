@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import TodayPage from "@/components/today/TodayPageContent";
 
 describe("TodayPage error boundary", () => {
@@ -124,6 +124,65 @@ describe("TodayPage actions", () => {
     fireEvent.click(screen.getByText("Not going today"));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/daily-plan/triage")).toBe(true));
     expect(calls.find((c) => c.url === "/api/daily-plan/triage")!.body).toEqual({ mode: "skip_anchor", anchor_id: "act-anchor" });
+  });
+});
+
+describe("TodayPage — fresh data", () => {
+  const inMin = (m: number) => new Date(Date.now() + m * 60000).toISOString();
+  const block = (id: string, name: string, start: number, status = "pending") => ({
+    id, planId: "p1", activityName: name, activityType: "task", isFixed: true, sequenceOrder: 0,
+    status, startTime: inMin(start), endTime: inMin(start + 15),
+    metadata: { role: { type: "chain-step", required: true, chain_id: "c1" }, anchor_id: "a" },
+  });
+  const anchor = {
+    id: "blk-a", planId: "p1", activityName: "Lecture", activityType: "commitment", isFixed: true,
+    sequenceOrder: 9, status: "pending", startTime: inMin(60), endTime: inMin(120), activityId: "a",
+    metadata: { role: { type: "anchor", required: true, chain_id: "c1" }, anchor_id: "a" },
+  };
+  const mirrorWith = (showerStatus: string) => ({
+    show_state_prompt: false,
+    time_blocks: [block("s1", "Shower", 0, showerStatus), block("s2", "Pack bag", 15), anchor],
+    timing_signals: [], runway: null,
+    triage_state: { active: false, anchor: null, keystone_activity: null, options: [] },
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("a reload that lands mid-save doesn't bring a done step back, and coming back to the tab refetches", async () => {
+    let serverStatus = "pending";
+    let finishSave: () => void = () => {};
+    const mirrorCalls: RequestInit[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (url === "/api/daily-plan/mirror") {
+        mirrorCalls.push(init ?? {});
+        return Promise.resolve(new Response(JSON.stringify(mirrorWith(serverStatus)), { status: 200 }));
+      }
+      if (url.includes("/complete")) {
+        return new Promise<Response>((resolve) => {
+          finishSave = () => { serverStatus = "completed"; resolve(new Response("{}", { status: 200 })); };
+        });
+      }
+      return Promise.resolve(new Response("{}", { status: 200 }));
+    }));
+
+    render(<TodayPage voice="plain" />);
+    // The Now card; the whole-day list also names every step.
+    const nowCard = () => within(screen.getByRole("region", { name: "what now" }));
+    expect(await screen.findByRole("region", { name: "what now" })).toBeTruthy();
+    expect(nowCard().getByText("Shower")).toBeTruthy();
+    fireEvent.click(nowCard().getAllByText("done")[0]);
+    await waitFor(() => expect(nowCard().queryByText("Shower")).toBeNull());
+
+    // Phone unlocked while the save is still on its way: the server still says pending.
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(mirrorCalls.length).toBe(2));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(nowCard().queryByText("Shower")).toBeNull();
+
+    finishSave();
+    fireEvent(window, new Event("focus"));
+    await waitFor(() => expect(mirrorCalls.length).toBe(3));
+    expect(nowCard().queryByText("Shower")).toBeNull();
+    expect(mirrorCalls.every((i) => i.cache === "no-store")).toBe(true);
   });
 });
 
