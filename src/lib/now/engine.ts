@@ -67,6 +67,7 @@ function anchorView(anchor: Anchor, prep: Step[]): AnchorView {
     id: anchor.id,
     title: anchor.title,
     start: anchor.start,
+    end: anchor.end,
     leaveBy,
     startBy: addMinutes(leaveBy, -sum(prep)),
     latestLeave: addMinutes(anchor.start, anchor.maxLateMinutes - anchor.travelMinutes),
@@ -122,7 +123,8 @@ function energyAllowed(state: EnergyState | undefined, i: Intention): boolean {
 function describe(i: Intention, room: number, tod: TimeOfDay, state?: EnergyState): string {
   const parts: string[] = [];
   const left = i.timesPerWeek - i.doneThisWeek;
-  if (room < Infinity) parts.push(`fits the ${fmtDuration(room)} you have`);
+  // Only worth saying when it's a squeeze.
+  if (room <= i.minutes * 2) parts.push(`fits the ${fmtDuration(room)} you have`);
   if (i.timeOfDay?.includes(tod)) parts.push(`a ${tod} thing for you`);
   if (state && state !== 'ready' && i.energy === 'low') parts.push('low effort');
   if (left > 0 && i.timesPerWeek > 1) parts.push(`${left} of ${i.timesPerWeek} left this week`);
@@ -186,6 +188,7 @@ export function whatNow(input: NowInput): NowResult {
     return {
       phase: 'at-anchor',
       next: [],
+      prep: [],
       keystonePending: false,
       anchor: anchorView(current, []),
       later: upcoming.map(a => anchorView(a, prepFor(a, steps, false))),
@@ -206,6 +209,7 @@ export function whatNow(input: NowInput): NowResult {
     return {
       phase: 'toward-anchor',
       next: availableSteps(prep).slice(0, MAX_NEXT).map(view),
+      prep: prep.map(view),
       keystonePending: prep.some(s => s.tier === 'keystone'),
       anchor: av,
       later: upcoming.slice(1).map(a => anchorView(a, prepFor(a, steps, false))),
@@ -225,6 +229,7 @@ export function whatNow(input: NowInput): NowResult {
   return {
     phase: 'open',
     next: availableSteps(activation).slice(0, MAX_NEXT).map(view),
+    prep: activation.map(view),
     keystonePending: activation.some(s => s.tier === 'keystone'),
     anchor: null,
     later: [],

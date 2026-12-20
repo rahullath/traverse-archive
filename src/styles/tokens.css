@@ -575,6 +575,45 @@
 }
 .tv-btn:disabled { opacity: 0.55; }
 
+/* — Now view (Today, driven by the now engine) — */
+.tv-now { display: flex; flex-direction: column; gap: var(--space-3); }
+.tv-now .tv-display { margin: 0; }
+.tv-now-energy { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.tv-now-steps { display: flex; flex-direction: column; margin-top: var(--space-2); border-top: 1px solid var(--ink); padding-top: var(--space-3); }
+.tv-now-steps .tv-block { grid-template-columns: 40px 4px 1fr auto; }
+.tv-now-rowactions { display: flex; gap: var(--space-3); padding-top: 4px; }
+.tv-now-later { display: flex; flex-direction: column; gap: 4px; padding-top: var(--space-2); border-top: 1px solid var(--rule); }
+.tv-inline-link {
+  background: none; border: 0; padding: 0; font: inherit; cursor: default;
+  color: var(--accent); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px;
+}
+body .tv-app .tv-inline-link { color: var(--accent) !important; }
+.tv-now-pick > span:first-child { display: inline-flex; align-items: center; gap: var(--space-3); }
+.tv-now-pick__box {
+  width: 14px; height: 14px; border: 1px solid var(--rule-strong); display: inline-flex;
+  align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; line-height: 1;
+}
+.tv-now-pick--on { border-color: var(--ink); }
+.tv-now-pick--on .tv-now-pick__box { border-color: var(--ink); }
+body .tv-app .tv-now-pick--on { color: var(--ink) !important; }
+.tv-now-inline { display: flex; align-items: center; gap: var(--space-4); }
+.tv-now-offers { display: flex; flex-direction: column; gap: var(--space-2); }
+.tv-now-offer { flex-direction: column; align-items: flex-start; gap: 4px; }
+.tv-now-offer__title { font-family: var(--serif); font-size: 17px; font-weight: 400; }
+.tv-now-offer .tv-btn__hint { flex-shrink: 1; white-space: normal; }
+.tv-now-week { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
+.tv-now-week > summary { cursor: default; list-style: none; }
+.tv-now-week > summary::-webkit-details-marker { display: none; }
+.tv-now-week > summary::before { content: "+ "; }
+.tv-now-week[open] > summary::before { content: "– "; }
+.tv-now-form { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-3); }
+.tv-now-segrow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.tv-now-day { border-top: 1px solid var(--rule); padding-top: var(--space-3); }
+.tv-now-day > summary { cursor: default; list-style: none; }
+.tv-now-day > summary::-webkit-details-marker { display: none; }
+.tv-now-day > summary::before { content: "+ "; }
+.tv-now-day[open] > summary::before { content: "– "; }
+
 /* ============================================================
    Hard override — belt-and-suspenders against the legacy
    dark-theme !important bleed in forms-dark-theme-fix.css.

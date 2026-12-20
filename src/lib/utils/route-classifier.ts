@@ -101,6 +101,8 @@ export class RouteClassifier {
    * Checks if a pathname is in the public routes list
    */
   static isPublicRoute(pathname: string): boolean {
+    // Dev-only preview pages (they redirect away in production themselves).
+    if (import.meta.env.DEV && pathname.startsWith("/dev/")) return true;
     return this.PUBLIC_ROUTES.includes(pathname);
   }
 

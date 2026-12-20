@@ -83,6 +83,7 @@ export interface AnchorView {
   id: string;
   title: string;
   start: Date;
+  end: Date;
   /** Leave by this to arrive on time. Equals start when there's no travel. */
   leaveBy: Date;
   /** Start the remaining prep by this to leave on time. */
@@ -124,6 +125,8 @@ export interface NowResult {
   phase: Phase;
   /** The next one to three steps the user can do now, order respected. */
   next: StepView[];
+  /** Every open step still between now and the anchor, in order. */
+  prep: StepView[];
   /** Whether the keystone is still waiting. */
   keystonePending: boolean;
   /** The anchor that matters right now (current or next). */

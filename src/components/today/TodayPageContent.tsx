@@ -1,25 +1,32 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import type { MirrorData, TriageState } from '@/types/triage';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import type { MirrorData } from '@/types/triage';
 import type { TimeBlock } from '@/types/daily-plan';
 import type { Register } from '@/lib/copy/voice';
 import { copy } from '@/lib/copy/voice';
 import { formatTime, type TimeFormat } from '@/lib/copy/time';
-import { Page, Runway, Button, TimingStrip, NetworkBanner, ErrorFallback } from '@/components/tv';
+import { Page, Button, NetworkBanner, ErrorFallback } from '@/components/tv';
 import { deriveBlockState, blockEnv, isKeystoneBlock } from '@/lib/daily-plan/block-render';
 import { pwaService } from '@/lib/pwa/service-worker';
 import { mutate } from '@/lib/net/mutate';
 import { ErrorBoundary } from '@/components/daily-plan/ErrorBoundary';
+import {
+  whatNow,
+  inputFromTimeBlocks,
+  anchorFromIntention,
+  loadIntentions,
+  saveIntention,
+  removeIntention,
+  markIntentionDone,
+  loadToday,
+  saveTodayState,
+  chooseIntention,
+  type EnergyState,
+  type Intention,
+  type StoredIntention,
+} from '@/lib/now';
+import { EnergyTap, NowCard, SkipChooser, Offers, IntentionsEditor } from './NowView';
 
-type Mode = 'loading' | 'no-plan' | 'error' | 'declare' | 'timeline' | 'triage' | 'helpful' | 'reality';
-
-interface RealityResult {
-  possible_steps: { id: string; activity_name: string; duration: number }[];
-  skipped_steps: { id: string; activity_name: string; duration: number }[];
-  alternatives: { id: string; label: string; description: string; estimated_duration: number }[];
-  runway: number;
-  required_duration: number;
-  passed?: boolean;
-}
+type Mode = 'loading' | 'no-plan' | 'error' | 'declare' | 'timeline' | 'skip' | 'helpful';
 
 export interface Props {
   voice: Register;
@@ -41,11 +48,6 @@ function nextAnchorBlock(blocks: TimeBlock[], now: Date): TimeBlock | null {
   return blocks
     .filter(b => b.metadata?.role?.type === 'anchor' && b.status === 'pending' && new Date(b.startTime) > now)
     .sort((a, b) => +new Date(a.startTime) - +new Date(b.startTime))[0] ?? null;
-}
-
-function anchorLabel(blocks: TimeBlock[], now: Date): string {
-  const next = nextAnchorBlock(blocks, now);
-  return next ? `${next.activityName}, ${formatTime(next.startTime)}` : 'anchor';
 }
 
 /** Triage and reality-check endpoints look anchors up by activityId. */
@@ -96,8 +98,10 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   const [data, setData] = useState<MirrorData | null>(null);
   const [clock, setClock] = useState(() => new Date());
   const [openBlock, setOpenBlock] = useState<string | null>(null);
-  const [reality, setReality] = useState<RealityResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [energy, setEnergy] = useState<EnergyState | undefined>(undefined);
+  const [intentions, setIntentions] = useState<Intention[]>([]);
+  const [chosen, setChosen] = useState<{ intentionId: string; start: Date } | null>(null);
 
   const [online, setOnline] = useState(true);
   const [queuedCount, setQueuedCount] = useState(0);
@@ -148,6 +152,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
       if (res.status === 404) { setMode('no-plan'); return; }
       if (!res.ok) { setMode('error'); return; }
       const d: MirrorData = await res.json();
+      if (!Array.isArray(d.time_blocks)) { setMode('error'); return; }
       setData(d);
       setMode(d.show_state_prompt ? 'declare' : 'timeline');
     } catch {
@@ -156,6 +161,13 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    setIntentions(loadIntentions());
+    const today = loadToday();
+    setEnergy(today.state);
+    setChosen(today.chosen ?? null);
+  }, []);
 
   const setBlockStatus = (id: string, status: TimeBlock['status']) =>
     setData(prev => prev
@@ -214,51 +226,6 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     if (!r.queued) await load();
   };
 
-  const handleRealityCheck = async () => {
-    const anchor = data ? nextAnchorBlock(data.time_blocks, new Date()) : null;
-    if (!anchor) return;
-    setActionError(null);
-    setBusy(true);
-    try {
-      const res = await fetch('/api/daily-plan/reality-check', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ anchor_id: anchorKey(anchor) }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.message || "Couldn't check right now.");
-      setReality({
-        possible_steps: body.possible_steps ?? [],
-        skipped_steps: body.skipped_steps ?? [],
-        alternatives: body.alternatives ?? [],
-        runway: body.runway ?? 0,
-        required_duration: body.required_duration ?? 0,
-        passed: body.error === 'AnchorPassedError',
-      });
-      setMode('reality');
-    } catch (e) {
-      setActionError({ message: e instanceof Error ? e.message : "Couldn't check right now.", retry: handleRealityCheck });
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleRealityChoice = async (altId: string) => {
-    if (altId === 'keystone_only') {
-      await handleTriage('protect_keystone', data ? nextAnchorBlock(data.time_blocks, new Date()) : null);
-      return;
-    }
-    if (altId === 'skip_all' && reality) {
-      // "Skip prep, just go": skip the remaining prep steps, keep the anchor.
-      setMode('timeline');
-      for (const step of [...reality.possible_steps, ...reality.skipped_steps]) {
-        await handleBlockStatus(step.id, 'skipped');
-      }
-      return;
-    }
-    setMode('timeline');
-  };
-
   const handleFeltHelpful = async (response: string) => {
     // Best-effort: the day-close signal must never block leaving the screen.
     await mutate('/api/analytics/felt-helpful', 'POST', { response, date: new Date().toISOString().split('T')[0] });
@@ -267,17 +234,54 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     window.location.href = '/today';
   };
 
-  const runway = data?.runway;
-  const overdue = runway ? !runway.has_sufficient_time && runway.runway !== null : false;
-  const v = voice;
+  // ── The now engine ────────────────────────────────────────────────────────
+  const chosenIntention = chosen ? intentions.find(i => i.id === chosen.intentionId) ?? null : null;
+  const now = useMemo(() => {
+    const blocks = mode === 'no-plan' ? [] : data?.time_blocks;
+    if (blocks === undefined) return null;
+    const { anchors, steps } = inputFromTimeBlocks(blocks, { keystone: data?.keystone });
+    // A chosen intention becomes a soft anchor on an otherwise open day, so
+    // the chain has something to point at.
+    const hasRealAnchorAhead = anchors.some(a => a.end > clock);
+    if (chosenIntention && chosen && !hasRealAnchorAhead) {
+      anchors.push(anchorFromIntention(chosenIntention, chosen.start, 15));
+    }
+    return whatNow({ now: clock, state: energy, anchors, steps, intentions });
+  }, [mode, data, clock, energy, intentions, chosen, chosenIntention]);
 
-  const timingSignal = data?.timing_signals?.find(s => s.anchor_id === runway?.next_anchor_id)
-    ?? data?.timing_signals?.[0]
-    ?? null;
-  const hasTravel = !!timingSignal && timingSignal.travel_duration_minutes > 0;
+  const onEnergy = (v?: EnergyState) => { setEnergy(v); saveTodayState(v); };
+  const onSaveIntention = (i: StoredIntention) => { saveIntention(i); setIntentions(loadIntentions()); };
+  const onRemoveIntention = (id: string) => { removeIntention(id); setIntentions(loadIntentions()); };
+  const onChoose = (i: Intention, inMinutes: number) => {
+    const start = new Date(Date.now() + inMinutes * 60_000);
+    chooseIntention(i.id, start);
+    setChosen({ intentionId: i.id, start });
+  };
+  const onClearChosen = () => { chooseIntention(null, null); setChosen(null); };
+  const onDoneChosen = () => {
+    if (chosen) markIntentionDone(chosen.intentionId);
+    onClearChosen();
+    setIntentions(loadIntentions());
+  };
+
+  const handleSkipMany = async (ids: string[]) => {
+    setMode('timeline');
+    for (const id of ids) await handleBlockStatus(id, 'skipped');
+  };
+  const handleNotGoing = async () => {
+    const anchor = data ? nextAnchorBlock(data.time_blocks, new Date()) : null;
+    await handleTriage('skip_anchor', anchor);
+  };
+
+  const v = voice;
+  const showNow = !!now && (mode === 'timeline' || mode === 'no-plan');
+  // Free time is free time: buffer and recovery rows are not shown as tasks.
+  const dayBlocks = (data?.time_blocks ?? []).filter(
+    b => b.activityType !== 'buffer' && b.metadata?.role?.type !== 'recovery',
+  );
 
   return (
-    <Page theme={theme} density={density} motion={motion} active="today" wide={!!timingSignal}>
+    <Page theme={theme} density={density} motion={motion} active="today">
 
       <header className="tv-head">
         <div className="tv-head__date">{fmtDate(clock)}</div>
@@ -307,63 +311,54 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         </div>
       )}
 
-      {runway?.runway != null && (
-        <Runway
-          num={runway.runway}
-          label={`runway · ${data ? anchorLabel(data.time_blocks, clock) : 'anchor'}`}
-          caption={
-            overdue
-              ? <>chain wants <span style={{ fontFamily: 'var(--mono)' }}>{runway.required_duration}m</span>. time physics is running tight, not you.</>
-              : <>the remaining prep needs <span style={{ fontFamily: 'var(--mono)' }}>{runway.required_duration}m</span>. enough.</>
-          }
-        />
-      )}
-
-      {timingSignal && (
-        <TimingStrip
-          startBy={formatTime(timingSignal.suggested_start_by, timeFormat)}
-          leaveBy={hasTravel ? formatTime(timingSignal.ready_to_leave_by, timeFormat) : null}
-          anchorAt={formatTime(timingSignal.anchor_at, timeFormat)}
-          lateness={{
-            late: overdue,
-            overByMinutes: runway?.required_duration != null && runway.runway != null
-              ? runway.required_duration - runway.runway
-              : undefined,
-            maxLateMinutes: timingSignal.max_late_minutes,
-            nextFeasibleDeparture: timingSignal.next_feasible_departure_slot
-              ? timingSignal.next_feasible_departure_slot
-              : null,
-          }}
-        />
-      )}
-
       {mode === 'loading' && (
         <p className="tv-prose" style={{ fontStyle: 'italic', color: 'var(--ink-mute)' }}>
-          loading today's chain…
+          loading today…
         </p>
-      )}
-
-      {mode === 'no-plan' && (
-        <>
-          <div className="tv-label">no chain for today</div>
-          <h1 className="tv-display">No plan yet.</h1>
-          <p className="tv-prose">Build a chain to see today's timeline here.</p>
-          <div className="tv-actions">
-            <Button variant="primary" hint="→" onClick={() => { window.location.href = '/plan'; }}>
-              Build a chain
-            </Button>
-          </div>
-        </>
       )}
 
       {mode === 'error' && (
         <ErrorFallback
-          message="The Mirror hit an error rendering today's chain. Your plan is safe — it's not stored here, and nothing was lost."
+          message="Today couldn't load your plan. It's safe on the server — nothing was lost."
           onRetry={load}
           retryLabel="Reload today"
           onSecondary={() => { window.location.href = '/plan'; }}
           secondaryLabel="Build a new chain instead"
         />
+      )}
+
+      {showNow && now && (
+        <>
+          <EnergyTap value={energy} onChange={onEnergy} />
+          <NowCard
+            result={now}
+            timeFormat={timeFormat}
+            onDone={handleComplete}
+            onSkip={handleSkip}
+            onOpenChooser={() => setMode('skip')}
+          />
+          <Offers
+            result={now}
+            chosen={chosenIntention}
+            onChoose={onChoose}
+            onDoneChosen={onDoneChosen}
+            onClearChosen={onClearChosen}
+          />
+          <IntentionsEditor
+            intentions={intentions}
+            onSave={onSaveIntention}
+            onRemove={onRemoveIntention}
+            startOpen={mode === 'no-plan' && intentions.length === 0}
+          />
+        </>
+      )}
+
+      {mode === 'no-plan' && (
+        <div className="tv-actions">
+          <Button variant="quiet" hint="→" onClick={() => { window.location.href = '/plan'; }}>
+            Build a chain for today
+          </Button>
+        </div>
       )}
 
       {mode === 'declare' && (
@@ -376,16 +371,37 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         />
       )}
 
-      {mode === 'reality' && reality && (
-        <RealityCheckView voice={v} result={reality} onChoose={handleRealityChoice} onClose={() => setMode('timeline')} />
+      {mode === 'skip' && now && (
+        <SkipChooser
+          result={now}
+          timeFormat={timeFormat}
+          onSkip={handleSkipMany}
+          onNotGoing={handleNotGoing}
+          onRebuild={() => { setMode('timeline'); handleRecalc(); }}
+          onClose={() => setMode('timeline')}
+        />
       )}
 
       {mode === 'timeline' && data && (
-        <div className="tv-splitrow">
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <section aria-label="today's chain" style={{ display: 'flex', flexDirection: 'column' }}>
-              <div className="tv-label" style={{ paddingBottom: 8 }}>chain · backward from anchor</div>
-              {data.time_blocks.map(block => {
+        <>
+          <div className="tv-actions">
+            {now && now.prep.length > 0 && (
+              <Button variant="quiet" hint="choose" onClick={() => setMode('skip')}>
+                What can I skip?
+              </Button>
+            )}
+            <Button variant="quiet" hint="state" onClick={() => setMode('declare')}>
+              {copy.declareButton[v]}
+            </Button>
+            <Button variant="quiet" hint={busy ? '…' : 'now'} onClick={() => { if (!busy) handleRecalc(); }}>
+              {copy.recalcButton[v]}
+            </Button>
+          </div>
+
+          <details className="tv-now-day">
+            <summary className="tv-label">whole day · {dayBlocks.length} blocks</summary>
+            <section aria-label="today's chain" style={{ display: 'flex', flexDirection: 'column', paddingTop: 8 }}>
+              {dayBlocks.map(block => {
                 const bState = deriveBlockState(block, clock);
                 const isOpen = openBlock === block.id;
                 const isAnchor = block.metadata?.role?.type === 'anchor';
@@ -405,12 +421,10 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
                         <div className="tv-block__name" style={isAnchor ? { fontStyle: 'italic' } : undefined}>
                           {block.activityName}
                         </div>
-                        <div className="tv-block__meta">
-                          {blockEnv(block)}{isKeystone ? '  ·  keystone' : ''}
-                        </div>
+                        <div className="tv-block__meta">{blockEnv(block)}</div>
                       </div>
                     </article>
-                    {isOpen && bState !== 'past' && (
+                    {isOpen && bState !== 'past' && !isAnchor && (
                       <div style={{ display: 'flex', gap: 8, padding: '6px 0 6px 80px', borderBottom: '1px solid var(--rule)' }}>
                         <button className="tv-close" onClick={e => { e.stopPropagation(); handleComplete(block.id); }}>done</button>
                         <button className="tv-close" onClick={e => { e.stopPropagation(); handleSkip(block.id); }}>skip</button>
@@ -420,62 +434,15 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
                 );
               })}
             </section>
+          </details>
 
-            {overdue && (
-              <div className="tv-card tv-card--quote">
-                <div className="tv-label">time physics</div>
-                <p className="tv-prose" style={{ margin: 0 }}>{copy.triage.nudge[v]}</p>
-                <button className="tv-btn tv-btn--ghost" onClick={() => setMode('triage')}>
-                  <span>{copy.triage.openButton[v]}</span>
-                  <span className="tv-btn__hint">→</span>
-                </button>
-              </div>
-            )}
-
-            <div className="tv-actions" style={{ marginTop: 8 }}>
-              {nextAnchorBlock(data.time_blocks, clock) && (
-                <Button variant="quiet" hint={busy ? '…' : 'fit'} onClick={() => { if (!busy) handleRealityCheck(); }}>
-                  {copy.realityCheck.openButton[v]}
-                </Button>
-              )}
-              <Button variant="quiet" hint="state" onClick={() => setMode('declare')}>
-                {copy.declareButton[v]}
-              </Button>
-              <Button variant="quiet" hint={busy ? '…' : 'now'} onClick={() => { if (!busy) handleRecalc(); }}>
-                {copy.recalcButton[v]}
-              </Button>
-              <Button variant="quiet" hint="close" onClick={() => setMode('helpful')}>
-                End the day in the app
-              </Button>
-            </div>
-
-            <p className="tv-foot-note">{copy.footer[v]}</p>
+          <div className="tv-actions">
+            <Button variant="ghost" hint="close" onClick={() => setMode('helpful')}>
+              End the day in the app
+            </Button>
           </div>
-
-          {timingSignal && (
-            <aside className="tv-rail">
-              <div className="tv-card">
-                <div className="tv-label">travel · leave-by rail</div>
-                <p className="tv-prose" style={{ margin: 0, fontSize: 14 }}>
-                  {hasTravel
-                    ? <>Leave by <strong>{formatTime(timingSignal.ready_to_leave_by, timeFormat)}</strong> · {timingSignal.travel_duration_minutes} min travel.</>
-                    : 'Same location — no travel block, no leave-by needed.'}
-                </p>
-              </div>
-              <div className="tv-card tv-card--quote">
-                <div className="tv-label">effective deadline</div>
-                <p className="tv-prose" style={{ margin: 0, fontSize: 14 }}>
-                  Anchor {formatTime(timingSignal.anchor_at, timeFormat)}, max late {timingSignal.max_late_minutes}min → effective arrival deadline{' '}
-                  <strong>{formatTime(timingSignal.effective_arrival_deadline, timeFormat)}</strong>.
-                </p>
-              </div>
-            </aside>
-          )}
-        </div>
-      )}
-
-      {mode === 'triage' && data && (
-        <TriageView voice={v} triageState={data.triage_state} onDecide={(m) => handleTriage(m)} onClose={() => setMode('timeline')} />
+          <p className="tv-foot-note">{copy.footer[v]}</p>
+        </>
       )}
 
       {mode === 'helpful' && (
@@ -527,88 +494,6 @@ function StateDeclaration({ voice, steps, timeFormat, onDeclare, onClose }: {
                   <span className="tv-btn__hint">{state === 'mid_chain' ? 'pick step →' : state.replace(/_/g, ' ')}</span>
                 </button>
               ))}
-      </div>
-    </div>
-  );
-}
-
-function RealityCheckView({ voice, result, onChoose, onClose }: {
-  voice: Register;
-  result: RealityResult;
-  onChoose: (alternativeId: string) => void;
-  onClose: () => void;
-}) {
-  const rc = copy.realityCheck;
-  return (
-    <div className="tv-prompt" role="dialog" aria-label="reality check">
-      <div className="tv-prompt__header">
-        <div className="tv-label">reality check · {result.runway} min runway</div>
-        <button className="tv-close" onClick={onClose}>back</button>
-      </div>
-      {result.passed ? (
-        <p className="tv-prompt__caption">{rc.passed[voice]}</p>
-      ) : (
-        <>
-          <h2 className="tv-prompt__title">{rc.title[voice]}</h2>
-          {result.possible_steps.length === 0 ? (
-            <p className="tv-prompt__caption">{rc.noRoom[voice]}</p>
-          ) : (
-            <section>
-              <div className="tv-label">{rc.fitsLabel[voice]}</div>
-              {result.possible_steps.map(s => (
-                <p key={s.id} className="tv-prose" style={{ margin: '2px 0' }}>{s.activity_name} <span className="tv-ui-s">· {s.duration} min</span></p>
-              ))}
-            </section>
-          )}
-          {result.skipped_steps.length > 0 && (
-            <section style={{ marginTop: 8 }}>
-              <div className="tv-label">{rc.droppedLabel[voice]}</div>
-              {result.skipped_steps.map(s => (
-                <p key={s.id} className="tv-prose" style={{ margin: '2px 0', color: 'var(--ink-mute)' }}>{s.activity_name} <span className="tv-ui-s">· {s.duration} min</span></p>
-              ))}
-            </section>
-          )}
-          <div className="tv-actions">
-            {result.alternatives.map(alt => (
-              <button key={alt.id} className={`tv-btn${alt.id === 'keystone_only' ? ' tv-btn--primary' : ''}`} onClick={() => onChoose(alt.id)}>
-                <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>{alt.label}</span>
-                <span className="tv-btn__hint">{alt.description}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function TriageView({ voice, triageState, onDecide, onClose }: {
-  voice: Register;
-  triageState: TriageState;
-  onDecide: (mode: string) => void;
-  onClose: () => void;
-}) {
-  const t = copy.triage;
-  const options = [
-    { mode: 'protect_keystone', label: t.protect[voice], meta: 'keep the bare minimum', primary: true },
-    { mode: 'skip_anchor',      label: t.skip[voice],    meta: 'mark anchor skipped' },
-    { mode: 'recalculate',      label: t.recalc[voice],  meta: 'rebuild from now' },
-  ];
-  return (
-    <div className="tv-prompt" role="dialog" aria-label="triage">
-      <div className="tv-prompt__header">
-        <div className="tv-label">triage · no rush</div>
-        <button className="tv-close" onClick={onClose}>back</button>
-      </div>
-      <h2 className="tv-prompt__title">{t.title[voice]}</h2>
-      <p className="tv-prompt__caption">{t.caption[voice]}</p>
-      <div className="tv-actions">
-        {options.map(o => (
-          <button key={o.mode} className={`tv-btn${o.primary ? ' tv-btn--primary' : ''}`} onClick={() => onDecide(o.mode)}>
-            <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>{o.label}</span>
-            <span className="tv-btn__hint">{o.meta}</span>
-          </button>
-        ))}
       </div>
     </div>
   );
