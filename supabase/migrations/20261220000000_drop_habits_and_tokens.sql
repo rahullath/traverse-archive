@@ -2,8 +2,8 @@
 -- Nothing in the app reads or writes these any more (habits UI, habits API,
 -- Loop import, daily context and all token code were removed in code first).
 --
--- IRREVERSIBLE: this deletes all habit history and token rows. If you want a
--- copy of your own habit data, export it before applying this migration.
+-- IRREVERSIBLE: this deletes all habit history and token rows. Applied to the
+-- traverse project on 2026-12-20.
 
 -- 1. Signup must not touch token tables. The old function already swallowed
 --    errors, but keep it clean: it becomes a no-op with the same signature so
@@ -34,3 +34,15 @@ DROP TABLE IF EXISTS public.habits CASCADE;
 -- 3. Tokens.
 DROP TABLE IF EXISTS public.token_transactions CASCADE;
 DROP TABLE IF EXISTS public.user_tokens CASCADE;
+
+-- 4. Functions that only served the dropped tables.
+DROP FUNCTION IF EXISTS public.trigger_update_habit_streaks() CASCADE;
+DROP FUNCTION IF EXISTS public.update_user_habit_streaks(uuid);
+DROP FUNCTION IF EXISTS public.calculate_habit_streak(uuid, date);
+DROP FUNCTION IF EXISTS public.get_habit_analytics(uuid, integer, uuid[]);
+DROP FUNCTION IF EXISTS public.insert_habit_entry_safe(uuid, uuid, date, integer, text);
+DROP FUNCTION IF EXISTS public.refresh_habit_analytics();
+DROP FUNCTION IF EXISTS public.cleanup_expired_insights();
+DROP FUNCTION IF EXISTS public.cleanup_performance_logs();
+DROP FUNCTION IF EXISTS public.log_query_performance(text, integer, uuid, jsonb);
+DROP FUNCTION IF EXISTS public.get_user_spending_analytics(uuid, integer);
