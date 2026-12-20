@@ -3,3 +3,5 @@ export { whatNow, availableSteps, computeShortfall, pickOffers, anchorFromIntent
 export { inputFromTimeBlocks } from './from-time-blocks';
 export * from './local-store';
 export { stepsFromRoutine, ROUTINE_STEP_PREFIX } from './from-routine';
+export { suggest, UNSTICK_STEPS, defaultFirstStep } from './suggest';
+export { sunsetOn } from './daylight';

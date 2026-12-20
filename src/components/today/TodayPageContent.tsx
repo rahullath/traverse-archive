@@ -21,14 +21,23 @@ import {
   saveTodayState,
   chooseIntention,
   markTodayStep,
+  markUp,
+  saveStuck,
+  loadPlace,
+  savePlace,
+  sunsetOn,
   stepsFromRoutine,
   ROUTINE_STEP_PREFIX,
+  UNSTICK_STEPS,
+  dayKey,
+  markEnded,
   type EnergyState,
   type Intention,
   type StoredIntention,
+  type Suggestion,
 } from '@/lib/now';
 import type { RoutineStep } from '@/lib/chains/routine';
-import { EnergyTap, NowCard, SkipChooser, Offers, IntentionsEditor } from './NowView';
+import { EnergyTap, NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard } from './NowView';
 
 type Mode = 'loading' | 'no-plan' | 'error' | 'declare' | 'timeline' | 'skip' | 'helpful';
 
@@ -38,6 +47,9 @@ export interface Props {
   density?: 'standard' | 'roomy';
   motion?: boolean;
   timeFormat?: TimeFormat;
+  /** HH:MM from settings, used when today has no plan. */
+  wakeDefault?: string;
+  sleepDefault?: string;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -46,6 +58,24 @@ function fmtDate(d: Date): string {
   const dow = d.toLocaleDateString('en-GB', { weekday: 'short' });
   const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   return `${dow} · ${day}`;
+}
+
+/** "07:30" → today at 07:30, local. */
+function todayAt(hhmm: string | undefined, now: Date): Date | undefined {
+  if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return undefined;
+  const [h, m] = hhmm.split(':').map(Number);
+  const d = new Date(now);
+  d.setHours(h, m, 0, 0);
+  return d;
+}
+
+/** The plan's time if it's for today, otherwise the settings default. */
+function dayEdge(planIso: string | null | undefined, hhmm: string | undefined, now: Date): Date | undefined {
+  if (planIso) {
+    const d = new Date(planIso);
+    if (!Number.isNaN(d.getTime())) return todayAt(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`, now);
+  }
+  return todayAt(hhmm, now);
 }
 
 function nextAnchorBlock(blocks: TimeBlock[], now: Date): TimeBlock | null {
@@ -97,7 +127,7 @@ export default function TodayPage(props: Props) {
   );
 }
 
-function TodayPageContent({ voice, theme, density, motion = true, timeFormat = 'clock' }: Props) {
+function TodayPageContent({ voice, theme, density, motion = true, timeFormat = 'clock', wakeDefault, sleepDefault }: Props) {
   const [mode, setMode] = useState<Mode>('loading');
   const [data, setData] = useState<MirrorData | null>(null);
   const [clock, setClock] = useState(() => new Date());
@@ -109,6 +139,12 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   // The user's own chain, used on days with no generated plan.
   const [routine, setRoutine] = useState<RoutineStep[] | null>(null);
   const [marks, setMarks] = useState<{ done: string[]; skipped: string[] }>({ done: [], skipped: [] });
+  const [upAt, setUpAt] = useState<Date | undefined>(undefined);
+  const [stuck, setStuck] = useState<{ at: Date; step: number } | null>(null);
+  const [place, setPlace] = useState<{ lat: number; lon: number } | null>(null);
+  const [ended, setEnded] = useState(false);
+  // Tomorrow's plan, if one is made: undefined = not asked yet, null = none.
+  const [tomorrow, setTomorrow] = useState<TimeBlock[] | null | undefined>(undefined);
 
   const [online, setOnline] = useState(true);
   const [queuedCount, setQueuedCount] = useState(0);
@@ -152,6 +188,20 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     };
   }, []);
 
+  // What lives on this device for today. Read on mount and on coming back.
+  const readDevice = useCallback(() => {
+    setIntentions(loadIntentions());
+    const today = loadToday();
+    setEnergy(today.state);
+    setChosen(today.chosen ?? null);
+    setMarks({ done: today.done, skipped: today.skipped });
+    setUpAt(today.upAt);
+    setStuck(today.stuck ?? null);
+    setPlace(loadPlace());
+    setEnded(today.ended);
+  }, []);
+  useEffect(() => { readDevice(); }, [readDevice]);
+
   // First load shows "loading"; later reloads (after recalc, state tap) swap
   // the data in place so the screen never blanks.
   const loaded = useRef(false);
@@ -167,7 +217,8 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     loading.current = true;
     if (!loaded.current) setMode('loading');
     try {
-      const res = await fetch('/api/daily-plan/mirror', { cache: 'no-store' });
+      // The server runs on UTC: ask for the user's own date.
+      const res = await fetch(`/api/daily-plan/mirror?date=${dayKey(new Date())}`, { cache: 'no-store' });
       if (res.status === 404) { setMode('no-plan'); return; }
       if (!res.ok) { setMode('error'); return; }
       const d: MirrorData = await res.json();
@@ -202,11 +253,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
       setClock(new Date());
-      const today = loadToday();
-      setIntentions(loadIntentions());
-      setEnergy(today.state);
-      setChosen(today.chosen ?? null);
-      setMarks({ done: today.done, skipped: today.skipped });
+      readDevice();
       if (loaded.current) load();
     };
     const onPageShow = (e: PageTransitionEvent) => { if (e.persisted) refresh(); };
@@ -218,7 +265,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
       window.removeEventListener('focus', refresh);
       window.removeEventListener('pageshow', onPageShow);
     };
-  }, [load]);
+  }, [load, readDevice]);
 
   useEffect(() => {
     if (mode !== 'no-plan' || routine) return;
@@ -228,13 +275,18 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
       .catch(() => { /* no chain: the open day still works */ });
   }, [mode, routine]);
 
+
+  // In the evening (or once the day is closed), look at tomorrow.
+  const evening = clock.getHours() >= 17;
   useEffect(() => {
-    setIntentions(loadIntentions());
-    const today = loadToday();
-    setEnergy(today.state);
-    setChosen(today.chosen ?? null);
-    setMarks({ done: today.done, skipped: today.skipped });
-  }, []);
+    if (!(evening || ended) || tomorrow !== undefined) return;
+    const next = new Date();
+    next.setDate(next.getDate() + 1);
+    fetch(`/api/daily-plan/mirror?date=${dayKey(next)}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then((d: MirrorData | null) => setTomorrow(d && Array.isArray(d.time_blocks) ? d.time_blocks : null))
+      .catch(() => setTomorrow(null));
+  }, [evening, ended, tomorrow]);
 
   const setBlockStatus = (id: string, status: TimeBlock['status']) =>
     setData(prev => prev
@@ -307,7 +359,9 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     await mutate('/api/analytics/felt-helpful', 'POST', { response, date: new Date().toISOString().split('T')[0] });
     // Marks phase-2 onboarding presets as eligible to surface once, next visit.
     await mutate('/api/auth/preferences', 'PUT', { phase2_eligible_at: new Date().toISOString() });
-    window.location.href = '/today';
+    markEnded(true);
+    setEnded(true);
+    setMode(m => (m === 'helpful' ? (data ? 'timeline' : 'no-plan') : m));
   };
 
   // ── The now engine ────────────────────────────────────────────────────────
@@ -324,8 +378,16 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     if (chosenIntention && chosen && !hasRealAnchorAhead) {
       anchors.push(anchorFromIntention(chosenIntention, chosen.start, 15));
     }
-    return whatNow({ now: clock, state: energy, anchors, steps, intentions });
-  }, [mode, data, clock, energy, intentions, chosen, chosenIntention, routine, marks]);
+    const wakeAt = dayEdge(data?.plan_wake_time, wakeDefault, clock);
+    let dayEnd = dayEdge(data?.plan_sleep_time, sleepDefault, clock);
+    // A sleep time after midnight belongs to tonight, not this morning.
+    if (dayEnd && wakeAt && dayEnd <= wakeAt) dayEnd = new Date(dayEnd.getTime() + 24 * 60 * 60_000);
+    const daylightEnd = place ? sunsetOn(clock, place.lat, place.lon) ?? undefined : undefined;
+    return whatNow({
+      now: clock, state: energy, anchors, steps, intentions,
+      wakeAt, dayEnd, upAt, stuck: !!stuck, daylightEnd,
+    });
+  }, [mode, data, clock, energy, intentions, chosen, chosenIntention, routine, marks, wakeDefault, sleepDefault, upAt, stuck, place]);
 
   const onEnergy = (v?: EnergyState) => { setEnergy(v); saveTodayState(v); };
   const onSaveIntention = (i: StoredIntention) => { saveIntention(i); setIntentions(loadIntentions()); };
@@ -336,6 +398,25 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     setChosen({ intentionId: i.id, start });
   };
   const onClearChosen = () => { chooseIntention(null, null); setChosen(null); };
+  const onUp = () => { const at = new Date(); markUp(at); setUpAt(at); };
+  const setStuckStep = (next: { at: Date; step: number } | null) => { saveStuck(next); setStuck(next); };
+  const onStuck = () => setStuckStep({ at: new Date(), step: 0 });
+  const onDoing = (sg: Suggestion) => {
+    const intention = sg.intentionId ? intentions.find(i => i.id === sg.intentionId) : undefined;
+    if (intention) onChoose(intention, 0);
+    setStuckStep(null);
+  };
+  const onAddDaylight = () => {
+    if (!('geolocation' in navigator)) return;
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        savePlace({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+        setPlace(loadPlace());
+      },
+      () => { /* declined: no daylight, nothing else changes */ },
+      { enableHighAccuracy: false, maximumAge: 7 * 24 * 60 * 60_000, timeout: 15_000 },
+    );
+  };
   const onDoneChosen = () => {
     if (chosen) markIntentionDone(chosen.intentionId);
     onClearChosen();
@@ -353,6 +434,15 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
 
   const v = voice;
   const showNow = !!now && (mode === 'timeline' || mode === 'no-plan');
+  // "I'm up": before the wake time, or on a morning where nothing is marked yet.
+  const anythingMarked =
+    marks.done.length + marks.skipped.length > 0 ||
+    (data?.time_blocks ?? []).some(b => b.status === 'completed' || b.status === 'skipped');
+  const showUp = !!now && !upAt && now.phase !== 'at-anchor' &&
+    (now.beforeWake || (clock.getHours() < 12 && !anythingMarked));
+  // Offered whenever there's free time and nothing urgent.
+  const canGetStuck = !!now && !now.beforeWake && now.phase !== 'at-anchor' && !now.shortfall &&
+    (now.phase === 'open' || (now.slackMinutes ?? 0) > 20);
   // Free time is free time: buffer and recovery rows are not shown as tasks.
   const dayBlocks = (data?.time_blocks ?? []).filter(
     b => b.activityType !== 'buffer' && b.metadata?.role?.type !== 'recovery',
@@ -389,13 +479,32 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         </div>
       )}
 
-      {mode === 'loading' && (
+      {ended && mode !== 'loading' && (
+        <>
+          <section className="tv-now" aria-label="day closed">
+            <div className="tv-label">day closed</div>
+            <h1 className="tv-display">That’s the day.</h1>
+            <p className="tv-prose" style={{ margin: 0 }}>Nothing else is asked of you today.</p>
+          </section>
+          {tomorrow && <TomorrowCard blocks={tomorrow} timeFormat={timeFormat} />}
+          {tomorrow === null && (
+            <div className="tv-actions">
+              <Button variant="quiet" hint="→" onClick={() => { window.location.href = '/plan'; }}>Plan tomorrow</Button>
+            </div>
+          )}
+          <div className="tv-actions">
+            <button className="tv-close" onClick={() => { markEnded(false); setEnded(false); }}>open today again</button>
+          </div>
+        </>
+      )}
+
+      {!ended && mode === 'loading' && (
         <p className="tv-prose" style={{ fontStyle: 'italic', color: 'var(--ink-mute)' }}>
           loading today…
         </p>
       )}
 
-      {mode === 'error' && (
+      {!ended && mode === 'error' && (
         <ErrorFallback
           message="Today couldn't load your plan. It's safe on the server — nothing was lost."
           onRetry={load}
@@ -405,41 +514,78 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         />
       )}
 
-      {showNow && now && (
+      {!ended && showNow && now && stuck && stuck.step < UNSTICK_STEPS.length && (
+        <Unstick
+          step={stuck.step}
+          onNext={() => setStuckStep({ ...stuck, step: stuck.step + 1 })}
+          onSkipAll={() => setStuckStep({ ...stuck, step: UNSTICK_STEPS.length })}
+          onClose={() => setStuckStep(null)}
+        />
+      )}
+
+      {!ended && showNow && now && !(stuck && stuck.step < UNSTICK_STEPS.length) && (
         <>
-          <EnergyTap value={energy} onChange={onEnergy} />
-          <NowCard
-            result={now}
-            timeFormat={timeFormat}
-            onDone={handleComplete}
-            onSkip={handleSkip}
-            onOpenChooser={() => setMode('skip')}
-          />
-          <Offers
+          {!stuck && (
+            <>
+              <EnergyTap value={energy} onChange={onEnergy} />
+              <NowCard
+                result={now}
+                timeFormat={timeFormat}
+                onDone={handleComplete}
+                onSkip={handleSkip}
+                onOpenChooser={() => setMode('skip')}
+                wakeAt={dayEdge(data?.plan_wake_time, wakeDefault, clock)}
+                upAt={upAt}
+                onUp={showUp ? onUp : undefined}
+              />
+            </>
+          )}
+          <NextThing
             result={now}
             chosen={chosenIntention}
-            onChoose={onChoose}
+            stuck={!!stuck}
+            canAddDaylight={!place && typeof navigator !== 'undefined' && 'geolocation' in navigator}
+            onAddDaylight={onAddDaylight}
+            onDoing={onDoing}
             onDoneChosen={onDoneChosen}
             onClearChosen={onClearChosen}
           />
-          <IntentionsEditor
-            intentions={intentions}
-            onSave={onSaveIntention}
-            onRemove={onRemoveIntention}
-            startOpen={mode === 'no-plan' && intentions.length === 0}
-          />
+          {stuck ? (
+            <div className="tv-actions">
+              <button className="tv-close" onClick={() => setStuckStep(null)}>back to today</button>
+            </div>
+          ) : canGetStuck && (
+            <div className="tv-actions">
+              <Button variant="quiet" hint="one tap" onClick={onStuck}>
+                Can’t get going?
+              </Button>
+            </div>
+          )}
+          {!stuck && (
+            <IntentionsEditor
+              intentions={intentions}
+              onSave={onSaveIntention}
+              onRemove={onRemoveIntention}
+              startOpen={mode === 'no-plan' && intentions.length === 0}
+            />
+          )}
         </>
       )}
 
-      {mode === 'no-plan' && (
+      {!ended && evening && tomorrow && showNow && !stuck && <TomorrowCard blocks={tomorrow} timeFormat={timeFormat} />}
+
+      {!ended && mode === 'no-plan' && (
         <div className="tv-actions">
           <Button variant="quiet" hint="→" onClick={() => { window.location.href = '/plan'; }}>
-            Build a chain for today
+            {evening ? (tomorrow ? 'Change tomorrow' : 'Plan tomorrow') : 'Build a chain for today'}
+          </Button>
+          <Button variant="ghost" hint="close" onClick={() => setMode('helpful')}>
+            End the day in the app
           </Button>
         </div>
       )}
 
-      {mode === 'declare' && (
+      {!ended && mode === 'declare' && (
         <StateDeclaration
           voice={v}
           steps={(data?.time_blocks ?? []).filter(b => b.status === 'pending' && b.metadata?.role?.type !== 'anchor')}
@@ -449,7 +595,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         />
       )}
 
-      {mode === 'skip' && now && (
+      {!ended && mode === 'skip' && now && (
         <SkipChooser
           result={now}
           timeFormat={timeFormat}
@@ -460,7 +606,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         />
       )}
 
-      {mode === 'timeline' && data && (
+      {!ended && mode === 'timeline' && data && (
         <>
           <div className="tv-actions">
             {now && now.prep.length > 0 && (
@@ -523,7 +669,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         </>
       )}
 
-      {mode === 'helpful' && (
+      {!ended && mode === 'helpful' && (
         <FeltHelpfulView voice={v} onAnswer={handleFeltHelpful} onClose={() => setMode('timeline')} />
       )}
 

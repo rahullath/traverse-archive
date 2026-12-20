@@ -60,6 +60,11 @@ export interface Intention {
   timeOfDay?: TimeOfDay[];
   timesPerWeek: number;
   doneThisWeek: number;
+  /**
+   * The first physical move, e.g. "book on the table" for reading. Starting
+   * is the hard part; a concrete first step is what gets offered.
+   */
+  firstStep?: string;
 }
 
 export interface NowInput {
@@ -70,6 +75,29 @@ export interface NowInput {
   intentions?: Intention[];
   /** When the day should wind down (sleep target). Bounds open-day offers. */
   dayEnd?: Date;
+  /** Today's planned wake time. Before it, nothing is asked of anyone. */
+  wakeAt?: Date;
+  /** When the user tapped "I'm up" today. */
+  upAt?: Date;
+  /** The user said they can't get going: favour the smallest, easiest things. */
+  stuck?: boolean;
+  /** Sunset today, if the user shared a rough location. */
+  daylightEnd?: Date;
+}
+
+/**
+ * One thing to do now, as its first physical step. Either one of the user's
+ * intentions or a basic (eat, step outside, reset one surface) that helps
+ * almost anyone get moving.
+ */
+export interface Suggestion {
+  id: string;
+  title: string;
+  firstStep: string;
+  minutes: number;
+  /** Why this one now, in plain words. May be empty. */
+  reason: string;
+  intentionId?: string;
 }
 
 export interface StepView {
@@ -143,4 +171,16 @@ export interface NowResult {
   offers: Offer[];
   /** Minutes of room the offers were picked against. */
   roomMinutes: number;
+  /**
+   * The day's own steps (the activation chain) exist and are all done or
+   * skipped. Not the same as "no chain": a finished chain is worth saying.
+   */
+  chainDone: boolean;
+  /** It's before the user's wake time and they haven't said they're up. */
+  beforeWake: boolean;
+  /**
+   * Things to do with free time, best first. The UI shows one at a time,
+   * with "something else" to move down the list. Empty when there's no room.
+   */
+  suggestions: Suggestion[];
 }

@@ -18,7 +18,7 @@ import {
  *
  * Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 5.1, 5.2, 5.3, 5.4
  */
-export const GET: APIRoute = async ({ cookies }) => {
+export const GET: APIRoute = async ({ cookies, url }) => {
   let userId: string | undefined;
 
   try {
@@ -27,9 +27,13 @@ export const GET: APIRoute = async ({ cookies }) => {
     const user = await serverAuth.requireAuth();
     userId = user.id;
 
-    // Get today's date (start of day in local timezone)
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    // The day to show. The client sends its own local date (?date=YYYY-MM-DD)
+    // because the server's clock is UTC; without it, use the server's day.
+    const requested = url.searchParams.get("date");
+    const today = requested && /^\d{4}-\d{2}-\d{2}$/.test(requested)
+      ? new Date(`${requested}T00:00:00Z`)
+      : new Date();
+    if (!requested) today.setUTCHours(0, 0, 0, 0);
 
     // Fetch today's plan with all time blocks
     const plan = await getDailyPlanByDateWithBlocks(
@@ -108,8 +112,11 @@ export const GET: APIRoute = async ({ cookies }) => {
         : null;
 
     // Build mirror data payload
+    const iso = (d: Date) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString() : null);
     const mirrorData: MirrorData = {
       keystone,
+      plan_wake_time: iso(plan.wakeTime),
+      plan_sleep_time: iso(plan.sleepTime),
       time_blocks: enrichedBlocks,
       timing_signals: timingSignals,
       runway,

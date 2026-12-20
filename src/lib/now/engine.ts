@@ -18,8 +18,10 @@ import type {
   Shortfall,
   Step,
   StepView,
+  Suggestion,
   TimeOfDay,
 } from './types';
+import { suggest } from './suggest';
 
 const MIN = 60_000;
 /** Don't offer an intention unless there's at least this much room. */
@@ -180,6 +182,24 @@ export function whatNow(input: NowInput): NowResult {
   const intentions = input.intentions ?? [];
   const anchors = [...input.anchors].sort((a, b) => a.start.getTime() - b.start.getTime());
 
+  // Facts about the day that don't depend on the phase.
+  const own = steps.filter(s => !s.anchorId);
+  const chainDone = own.length > 0 && own.every(s => !isOpen(s));
+  const anyMarked = steps.some(s => s.done || s.skipped);
+  const beforeWake = !!input.wakeAt && now < input.wakeAt && !input.upAt && !anyMarked;
+  const suggestionsFor = (room: number): Suggestion[] =>
+    room < MIN_OFFER_ROOM
+      ? []
+      : suggest(intentions, {
+          now,
+          room,
+          state,
+          stuck: input.stuck,
+          daylightEnd: input.daylightEnd,
+          timeOfDay: timeOfDay(now),
+        });
+  const day = { chainDone, beforeWake };
+
   const current = anchors.find(a => a.start <= now && now < a.end) ?? null;
   const upcoming = anchors.filter(a => a.start > now);
 
@@ -196,6 +216,8 @@ export function whatNow(input: NowInput): NowResult {
       shortfall: null,
       offers: [],
       roomMinutes: 0,
+      ...day,
+      suggestions: [],
     };
   }
 
@@ -217,6 +239,8 @@ export function whatNow(input: NowInput): NowResult {
       shortfall: computeShortfall(now, prep, av.latestLeave),
       offers: pickOffers(intentions, room, now, state),
       roomMinutes: Math.max(0, room),
+      ...day,
+      suggestions: shortfallFree(now, prep, av.latestLeave) ? suggestionsFor(room) : [],
     };
   }
 
@@ -237,7 +261,13 @@ export function whatNow(input: NowInput): NowResult {
     shortfall: null,
     offers: pickOffers(intentions, room, now, state),
     roomMinutes: Math.max(0, room),
+    ...day,
+    suggestions: suggestionsFor(room),
   };
+}
+
+function shortfallFree(now: Date, prep: Step[], latestLeave: Date): boolean {
+  return computeShortfall(now, prep, latestLeave) === null;
 }
 
 function defaultDayEnd(now: Date): Date {

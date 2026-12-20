@@ -1,6 +1,6 @@
 ---
 /* Dev-only preview of Today with fixture data, no Supabase needed.
-   Scenarios: /dev/now?s=free, short, two, open, at */
+   Scenarios: /dev/now?s=free, short, two, open, at, done (chain done, anchor later), rot (chain done, nothing fixed) */
 import TodayPage from '../../components/today/TodayPageContent';
 if (import.meta.env.PROD) return Astro.redirect('/');
 ---
@@ -44,7 +44,12 @@ if (import.meta.env.PROD) return Astro.redirect('/');
         two: [...chain('lec', 150), ...anchor('lec', 'Lecture', 260, 60, 40),
               step('gate2', 'Exit gate', 400, 5, true, 'gp', 'exit-gate'), ...anchor('gp', 'GP appointment', 430, 30, 20)],
         at: [...anchor('lec', 'Lecture', -20, 90, 40), ...anchor('gp', 'GP appointment', 200, 30, 20)],
+        done: [...chain('lec', 150).map(b => ({ ...b, status: 'completed' })), ...anchor('lec', 'Lecture', 260, 120, 40)],
       };
+      const p0 = (n) => String(n).padStart(2, '0');
+      const d0 = new Date();
+      const todayKey = d0.getFullYear() + '-' + p0(d0.getMonth() + 1) + '-' + p0(d0.getDate());
+      if (s === 'rot') localStorage.setItem('traverse.today', JSON.stringify({ v: 1, date: todayKey, done: ['routine:cat', 'routine:shower', 'routine:eat'] }));
       const blocks = plans[s];
       const monday = new Date(); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
       const p = (n) => String(n).padStart(2, '0');
@@ -64,6 +69,11 @@ if (import.meta.env.PROD) return Astro.redirect('/');
             ? new Response(JSON.stringify({ keystone: 'shower', show_state_prompt: false, time_blocks: blocks, timing_signals: [], runway: null, triage_state: { active: false } }), { status: 200 })
             : new Response('{}', { status: 404 }));
         }
+        if (u === '/api/chain-routine') return Promise.resolve(new Response(JSON.stringify({ is_default: false, routine: [
+          { id: 'cat', name: 'Feed cat', minutes: 5, tier: 'essential' },
+          { id: 'shower', name: 'Shower', minutes: 15, tier: 'keystone' },
+          { id: 'eat', name: 'Breakfast', minutes: 20, tier: 'optional' },
+        ] }), { status: 200 }));
         if (u.startsWith('/api/')) return Promise.resolve(new Response('{}', { status: 200 }));
         return real(url, init);
       };
