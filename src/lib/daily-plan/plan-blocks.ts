@@ -90,7 +90,8 @@ export function parseChainPreferences(raw: unknown): ChainPreferences {
 
 /**
  * Chain blocks to persist. A no-calendar fallback chain keeps only its steps:
- * the synthetic anchor and travel around it are not real.
+ * the synthetic anchor and travel around it are not real. Recovery blocks are
+ * never kept.
  */
 export function chainBlocksForPlan(
   chains: ExecutionChain[],
@@ -102,6 +103,8 @@ export function chainBlocksForPlan(
     const fallback = chain.metadata?.no_calendar_fallback === true;
     for (const block of generator.convertChainToTimeBlocks(chain, planId)) {
       const envelope = block.metadata?.commitment_envelope?.envelope_type;
+      // Recovery is free time, and free time isn't a block.
+      if (envelope === "recovery" || block.metadata?.role?.type === "recovery") continue;
       if (
         fallback &&
         (envelope === "travel_there" ||

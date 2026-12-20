@@ -1,35 +1,14 @@
 // Today, driven by the now engine: one card for what's next, a chooser for
-// what to skip, offers when there's room, and the week's intentions.
+// what to skip, one thing at a time when there's room, "can't get going",
+// and the week's intentions.
 // Built on the tv/ primitives and classes — no new visual language.
 
 import React, { useMemo, useState } from 'react';
-import type { EnergyState, Intention, NowResult, StepView, StoredIntention } from '@/lib/now';
-import { fmtDuration } from '@/lib/now';
+import type { Intention, NowResult, StepView, StoredIntention, Suggestion } from '@/lib/now';
+import { fmtDuration, UNSTICK_STEPS, inputFromTimeBlocks } from '@/lib/now';
+import type { TimeBlock } from '@/types/daily-plan';
 import { formatTime, type TimeFormat } from '@/lib/copy/time';
 import { Seg } from '@/components/tv';
-
-// ─── Energy tap ───────────────────────────────────────────────────────────────
-
-const ENERGY: { value: EnergyState; label: string }[] = [
-  { value: 'foggy', label: 'foggy' },
-  { value: 'overwhelmed', label: 'a lot' },
-  { value: 'avoiding', label: 'avoiding' },
-  { value: 'low', label: 'low' },
-  { value: 'ready', label: 'ready' },
-];
-
-export function EnergyTap({ value, onChange }: { value?: EnergyState; onChange: (v?: EnergyState) => void }) {
-  return (
-    <div className="tv-now-energy" aria-label="energy, optional">
-      <span className="tv-label">energy · optional · forgotten tomorrow</span>
-      <Seg
-        value={value ?? ''}
-        options={ENERGY}
-        onChange={v => onChange(v === value ? undefined : (v as EnergyState))}
-      />
-    </div>
-  );
-}
 
 // ─── Step rows ────────────────────────────────────────────────────────────────
 
@@ -60,14 +39,21 @@ export function NowCard({
   onDone,
   onSkip,
   onOpenChooser,
+  wakeAt,
+  upAt,
+  onUp,
 }: {
   result: NowResult;
   timeFormat: TimeFormat;
   onDone: (id: string) => void;
   onSkip: (id: string) => void;
   onOpenChooser: () => void;
+  wakeAt?: Date;
+  upAt?: Date;
+  onUp?: () => void;
 }) {
   const t = (d: Date) => formatTime(d, timeFormat);
+  const chainLeft = result.prep.length > 0;
   const { anchor, slackMinutes: slack, shortfall } = result;
   const keystone = result.prep.find(s => s.tier === 'keystone');
 
@@ -79,6 +65,22 @@ export function NowCard({
     label = 'now';
     display = <>At {anchor.title}.</>;
     prose = <>Until {t(anchor.end)}. Nothing else to hold right now.</>;
+  } else if (result.beforeWake && wakeAt) {
+    label = `before your wake time · ${t(wakeAt)}`;
+    display = <>Not up yet.</>;
+    prose = <>Nothing is asked of you before {t(wakeAt)}. If you’re up, say so and the chain is here.</>;
+  } else if (result.phase === 'toward-anchor' && anchor && slack !== null && !chainLeft && slack >= 0) {
+    const travel = anchor.travelMinutes > 0;
+    label = `${anchor.soft ? 'chosen' : 'next'} · ${anchor.title} · ${t(anchor.start)} · chain done`;
+    if (slack > 20) {
+      display = <>Chain done. <em>Free</em> for {fmtDuration(slack)}.</>;
+      prose = travel
+        ? <>Leave by <strong>{t(anchor.leaveBy)}</strong> for {anchor.title}. Until then the time is yours.</>
+        : <>{anchor.title} at <strong>{t(anchor.start)}</strong>. Until then the time is yours.</>;
+    } else {
+      display = travel ? <>Chain done. Leave by {t(anchor.leaveBy)}.</> : <>Chain done. {anchor.title} at {t(anchor.start)}.</>;
+      prose = <>{slack === 0 ? 'That’s now.' : `${slack} min from now.`} Nothing else to get ready.</>;
+    }
   } else if (result.phase === 'toward-anchor' && anchor && slack !== null) {
     const travel = anchor.travelMinutes > 0;
     label = `${anchor.soft ? 'chosen' : 'next'} · ${anchor.title} · ${t(anchor.start)}`;
@@ -105,18 +107,32 @@ export function NowCard({
       display = travel ? <>Leave by {t(anchor.leaveBy)}.</> : <>{anchor.title} at {t(anchor.start)}.</>;
       prose = <>A few minutes behind, still fine until <strong>{t(anchor.latestLeave)}</strong>.</>;
     }
+  } else if (result.chainDone) {
+    label = 'open day · chain done';
+    display = <>Chain done.</>;
+    prose = result.suggestions.length
+      ? <>Nothing’s fixed today. If you want the day to move, here’s one thing.</>
+      : <>Nothing’s fixed today, and the day’s nearly done. Winding down counts.</>;
   } else {
     label = 'open day';
     display = keystone ? <>Nothing fixed today. <em>{keystone.name} first?</em></> : <>Nothing fixed today.</>;
-    prose = <>Nothing has to happen. If you’d like the day to have a shape, pick one thing below.</>;
+    prose = <>Nothing has to happen. If you’d like the day to have a shape, here’s one thing.</>;
   }
+  if (upAt && !result.beforeWake) label = `${label} · up since ${t(upAt)}`;
 
   return (
     <section className="tv-now" aria-label="what now">
       <div className="tv-label">{label}</div>
       <h1 className="tv-display">{display}</h1>
       <p className="tv-prose" style={{ margin: 0 }}>{prose}</p>
-      {result.next.length > 0 && (
+      {onUp && (
+        <div className="tv-now-inline">
+          <button className="tv-btn tv-btn--quiet tv-inline-btn" onClick={onUp}>
+            <span>I’m up</span><span className="tv-btn__hint">{formatTime(new Date(), timeFormat)}</span>
+          </button>
+        </div>
+      )}
+      {result.next.length > 0 && !result.beforeWake && (
         <div className="tv-now-steps">
           <div className="tv-label" style={{ paddingBottom: 4 }}>next</div>
           {result.next.map(s => (
@@ -247,22 +263,34 @@ export function SkipChooser({
   );
 }
 
-// ─── Offers ───────────────────────────────────────────────────────────────────
+// ─── One thing ────────────────────────────────────────────────────────────────
+//
+// One suggestion at a time, as its first physical step, with "something else"
+// to move down the list. A menu is another decision; a stuck person needs one.
 
-export function Offers({
+export function NextThing({
   result,
   chosen,
-  onChoose,
+  stuck,
+  canAddDaylight,
+  onAddDaylight,
+  onDoing,
   onDoneChosen,
   onClearChosen,
 }: {
   result: NowResult;
   chosen: Intention | null;
-  onChoose: (i: Intention, startInMinutes: number) => void;
+  stuck: boolean;
+  canAddDaylight: boolean;
+  onAddDaylight: () => void;
+  onDoing: (s: Suggestion) => void;
   onDoneChosen: () => void;
   onClearChosen: () => void;
 }) {
-  const [asking, setAsking] = useState<Intention | null>(null);
+  const [index, setIndex] = useState(0);
+  const [going, setGoing] = useState<Suggestion | null>(null);
+  const list = result.suggestions;
+  const current = list.length ? list[index % list.length] : null;
 
   if (chosen) {
     return (
@@ -277,42 +305,98 @@ export function Offers({
     );
   }
 
-  if (result.offers.length === 0) return null;
-
-  if (asking) {
+  if (going) {
     return (
-      <section className="tv-card" aria-label="when">
-        <div className="tv-label">{asking.title} · when?</div>
-        <div className="tv-actions">
-          {[
-            { m: 0, label: 'Now' },
-            { m: 30, label: 'In 30 min' },
-            { m: 60, label: 'In an hour' },
-          ].map(o => (
-            <button key={o.m} className="tv-btn tv-btn--quiet" onClick={() => { onChoose(asking, o.m); setAsking(null); }}>
-              <span>{o.label}</span><span className="tv-btn__hint">→</span>
-            </button>
-          ))}
+      <section className="tv-card tv-card--quote" aria-label="going">
+        <div className="tv-label">{going.title.toLowerCase()}</div>
+        <p className="tv-prose" style={{ margin: 0 }}>
+          <strong>{going.firstStep}</strong> Put the phone down. traverse will be here when you’re back.
+        </p>
+        <div className="tv-now-inline">
+          <button className="tv-close" onClick={() => setGoing(null)}>back</button>
         </div>
-        <button className="tv-close" onClick={() => setAsking(null)}>back</button>
       </section>
     );
   }
 
+  if (!current) return null;
+
   return (
-    <section className="tv-now-offers" aria-label="room for something">
-      <div className="tv-label">room for something? · {fmtDuration(result.roomMinutes)} free</div>
-      <div className="tv-actions">
-        {result.offers.map(o => (
-          <button key={o.intention.id} className="tv-btn tv-btn--quiet tv-now-offer" onClick={() => setAsking(o.intention)}>
-            <span className="tv-now-offer__title">{o.intention.title}</span>
-            <span className="tv-btn__hint">
-              {fmtDuration(o.intention.minutes)}{o.reason ? ` · ${o.reason}` : ''}
-            </span>
-          </button>
-        ))}
+    <section className="tv-now-offers" aria-label="one thing">
+      <div className="tv-label">
+        {stuck ? 'now, one thing' : `one thing · ${fmtDuration(result.roomMinutes)} free`}
+        {current.reason ? ` · ${current.reason}` : ''}
       </div>
-      <p className="tv-ui-s" style={{ margin: 0 }}>or nothing. free time is allowed to stay free.</p>
+      <h2 className="tv-prompt__title" style={{ margin: 0 }}>{current.title}</h2>
+      <p className="tv-prose" style={{ margin: 0 }}>
+        First: <strong>{current.firstStep}</strong> <span className="tv-ui-s">· about {fmtDuration(current.minutes)}</span>
+      </p>
+      <div className="tv-actions">
+        <button
+          className="tv-btn tv-btn--primary"
+          onClick={() => {
+            onDoing(current);
+            if (!current.intentionId) setGoing(current);
+          }}
+        >
+          <span>Doing it</span><span className="tv-btn__hint">now</span>
+        </button>
+        {list.length > 1 && (
+          <button className="tv-btn tv-btn--quiet" onClick={() => setIndex(i => i + 1)}>
+            <span>Something else</span><span className="tv-btn__hint">{(index % list.length) + 1}/{list.length}</span>
+          </button>
+        )}
+      </div>
+      <p className="tv-ui-s" style={{ margin: 0 }}>
+        or nothing. free time is allowed to stay free.
+        {canAddDaylight && (
+          <>
+            {' '}
+            <button className="tv-inline-link" onClick={onAddDaylight}>use rough location for daylight</button>
+            {' '}(stays on this phone)
+          </>
+        )}
+      </p>
+    </section>
+  );
+}
+
+// ─── Can't get going ──────────────────────────────────────────────────────────
+//
+// Body and room first, then one thing. One step on screen at a time.
+
+export function Unstick({
+  step,
+  onNext,
+  onSkipAll,
+  onClose,
+}: {
+  step: number;
+  onNext: () => void;
+  onSkipAll: () => void;
+  onClose: () => void;
+}) {
+  const text = UNSTICK_STEPS[Math.min(step, UNSTICK_STEPS.length - 1)];
+  return (
+    <section className="tv-now" aria-label="getting going">
+      <div className="tv-prompt__header">
+        <div className="tv-label">getting going · {step + 1} of {UNSTICK_STEPS.length}</div>
+        <button className="tv-close" onClick={onClose}>close</button>
+      </div>
+      <h1 className="tv-display">{text}</h1>
+      <p className="tv-prose" style={{ margin: 0 }}>
+        {step === 0
+          ? 'Stuck isn’t laziness. Moving the body first makes the next thing easier to start.'
+          : 'That’s it. No hurry.'}
+      </p>
+      <div className="tv-actions">
+        <button className="tv-btn tv-btn--primary" onClick={onNext}>
+          <span>Done</span><span className="tv-btn__hint">next</span>
+        </button>
+        <button className="tv-btn tv-btn--ghost" onClick={onSkipAll}>
+          <span>I’m already up — just give me one thing</span><span className="tv-btn__hint">→</span>
+        </button>
+      </div>
     </section>
   );
 }
@@ -365,6 +449,7 @@ export function IntentionsEditor({
   const [where, setWhere] = useState('home');
   const [when, setWhen] = useState('any');
   const [times, setTimes] = useState('2');
+  const [firstStep, setFirstStep] = useState('');
 
   const summary = useMemo(
     () => (intentions.length === 0 ? 'nothing yet' : `${intentions.length} thing${intentions.length === 1 ? '' : 's'}`),
@@ -382,8 +467,10 @@ export function IntentionsEditor({
       where: where as Intention['where'],
       timeOfDay: when === 'any' ? undefined : [when as 'morning' | 'afternoon' | 'evening'],
       timesPerWeek: Number(times),
+      firstStep: firstStep.trim() || undefined,
     });
     setTitle('');
+    setFirstStep('');
     setAdding(false);
   };
 
@@ -399,6 +486,7 @@ export function IntentionsEditor({
             <span className="tv-setting__name">{i.title}</span>
             <span className="tv-setting__hint">
               {fmtDuration(i.minutes)} · {i.where} · {i.doneThisWeek}/{i.timesPerWeek} this week
+              {i.firstStep ? ` · first: ${i.firstStep}` : ''}
             </span>
           </div>
           <button className="tv-close" onClick={() => onRemove(i.id)}>remove</button>
@@ -415,6 +503,16 @@ export function IntentionsEditor({
               onChange={e => setTitle(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') save(); }}
               autoFocus
+            />
+          </label>
+          <label className="tv-field">
+            <span className="tv-field__label">first step · optional</span>
+            <input
+              className="tv-field__input"
+              value={firstStep}
+              placeholder={where === 'out' ? 'e.g. shoes on' : 'e.g. book on the table'}
+              onChange={e => setFirstStep(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') save(); }}
             />
           </label>
           <div className="tv-now-segrow"><span className="tv-label">about</span><Seg value={minutes} options={SIZES} onChange={setMinutes} /></div>
@@ -435,5 +533,41 @@ export function IntentionsEditor({
         </button>
       )}
     </details>
+  );
+}
+
+// ─── Tomorrow ─────────────────────────────────────────────────────────────────
+//
+// A plan made for tomorrow is visible tonight: when the chain starts and what
+// is fixed. Nothing to do about it now.
+
+export function TomorrowCard({ blocks, timeFormat }: { blocks: TimeBlock[]; timeFormat: TimeFormat }) {
+  const t = (d: Date) => formatTime(d, timeFormat);
+  const { anchors } = inputFromTimeBlocks(blocks);
+  const chainStart = blocks
+    .filter(b => b.metadata?.role?.type !== 'anchor' && b.activityType !== 'travel' && b.metadata?.role?.type !== 'recovery')
+    .reduce<Date | null>((first, b) => {
+      const d = new Date(b.startTime);
+      return !first || d < first ? d : first;
+    }, null);
+  if (!anchors.length && !chainStart) return null;
+  return (
+    <section className="tv-card" aria-label="tomorrow">
+      <div className="tv-label">tomorrow</div>
+      {chainStart && (
+        <p className="tv-prose" style={{ margin: 0 }}>
+          The chain starts around <strong>{t(chainStart)}</strong>.
+        </p>
+      )}
+      {anchors.map(a => (
+        <p key={a.id} className="tv-ui" style={{ margin: 0 }}>
+          {a.title} · {t(a.start)}
+          <span className="tv-ui-s">
+            {' · '}
+            {a.travelMinutes > 0 ? `leave ${t(new Date(a.start.getTime() - a.travelMinutes * 60_000))}` : 'no travel'}
+          </span>
+        </p>
+      ))}
+    </section>
   );
 }

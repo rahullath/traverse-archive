@@ -29,6 +29,10 @@ function isAnchorBlock(b: TimeBlock): boolean {
 }
 
 function isStepBlock(b: TimeBlock): boolean {
+  // Travel and recovery carry role "chain-step" too, but they're not steps.
+  const envelope = b.metadata?.commitment_envelope?.envelope_type;
+  if (envelope && envelope !== 'prep') return false;
+  if (b.activityType === 'travel' || b.activityType === 'buffer') return false;
   const role = roleOf(b);
   if (role === 'chain-step' || role === 'exit-gate' || role === 'prep') return true;
   // Wake-ramp blocks carry no chain role.

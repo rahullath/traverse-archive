@@ -3,6 +3,10 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import TodayPage from "@/components/today/TodayPageContent";
 
+const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** Today's mirror request (Today also asks for tomorrow's in the evening). */
+const isTodayMirror = (url: string) => url === `/api/daily-plan/mirror?date=${key(new Date())}`;
+
 describe("TodayPage error boundary", () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -76,7 +80,7 @@ describe("TodayPage actions", () => {
         const body = init?.body ? JSON.parse(String(init.body)) : undefined;
         calls.push({ url, body });
         const ok = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200 }));
-        if (url === "/api/daily-plan/mirror") return ok(mirror);
+        if (isTodayMirror(url)) return ok(mirror);
         return ok({});
       }),
     );
@@ -93,6 +97,16 @@ describe("TodayPage actions", () => {
     fireEvent.click(await screen.findByText("Breakfast"));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/daily-plan/state")).toBe(true));
     expect(calls.find((c) => c.url === "/api/daily-plan/state")!.body).toEqual({ state: "mid_chain", selected_step_id: "s2" });
+  });
+
+  it("chain finished, anchor later: says the chain is done, not \"start the chain\"", async () => {
+    mirror = mirrorFor(240);
+    mirror.time_blocks = mirror.time_blocks.map((b) => (b.id === "blk-anchor" ? b : { ...b, status: "completed" }));
+    render(<TodayPage voice="plain" />);
+    const card = within(await screen.findByRole("region", { name: "what now" }));
+    expect(card.getByText(/Chain done\./)).toBeTruthy();
+    expect(card.queryByText(/Start the chain/)).toBeNull();
+    expect(card.getByText(/Until then the time is yours/)).toBeTruthy();
   });
 
   it("shows free time as free time when the anchor is far off", async () => {
@@ -152,7 +166,7 @@ describe("TodayPage — fresh data", () => {
     let finishSave: () => void = () => {};
     const mirrorCalls: RequestInit[] = [];
     vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
-      if (url === "/api/daily-plan/mirror") {
+      if (isTodayMirror(url)) {
         mirrorCalls.push(init ?? {});
         return Promise.resolve(new Response(JSON.stringify(mirrorWith(serverStatus)), { status: 200 }));
       }
@@ -194,27 +208,116 @@ describe("TodayPage — open day", () => {
   });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 
-  it("with no plan, offers an intention and remembers the pick for today", async () => {
+  const seedIntentions = (items: unknown[]) => {
     const monday = new Date();
     monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
     const p = (n: number) => String(n).padStart(2, "0");
     localStorage.setItem(
       "traverse.intentions",
-      JSON.stringify({
-        v: 1,
-        week: `${monday.getFullYear()}-${p(monday.getMonth() + 1)}-${p(monday.getDate())}`,
-        done: {},
-        items: [{ id: "tidy", title: "Tidy one surface", kind: "chore", minutes: 15, energy: "low", where: "home", timesPerWeek: 3 }],
-      }),
+      JSON.stringify({ v: 1, week: `${monday.getFullYear()}-${p(monday.getMonth() + 1)}-${p(monday.getDate())}`, done: {}, items }),
     );
+  };
+  const tidy = { id: "tidy", title: "Tidy one surface", kind: "chore", minutes: 15, energy: "low", where: "home", timesPerWeek: 3, firstStep: "Clear the desk." };
+
+  it("with no plan, offers one thing as its first step and remembers the pick for today", async () => {
+    vi.setSystemTime(new Date(2026, 2, 10, 10, 0));
+    seedIntentions([tidy]);
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 404 }))));
     render(<TodayPage voice="plain" />);
     expect(await screen.findByText("Nothing fixed today.")).toBeTruthy();
-    const offer = await screen.findByRole("button", { name: /Tidy one surface/ });
-    fireEvent.click(offer);
-    fireEvent.click(screen.getByText("In 30 min"));
+    const one = within(await screen.findByRole("region", { name: "one thing" }));
+    expect(one.getByText("Tidy one surface")).toBeTruthy();
+    expect(one.getByText("Clear the desk.")).toBeTruthy();
+    // One at a time; the rest are behind "something else".
+    fireEvent.click(one.getByText("Something else"));
+    expect(one.queryByText("Tidy one surface")).toBeNull();
+    for (let i = 0; i < 5 && !one.queryByText("Tidy one surface"); i++) fireEvent.click(one.getByText("Something else"));
+    fireEvent.click(one.getByText("Doing it"));
     expect(await screen.findByText("today · your pick")).toBeTruthy();
     expect(JSON.parse(localStorage.getItem("traverse.today")!).chosen.intentionId).toBe("tidy");
+  });
+
+  it("chain done, nothing fixed: says so, and \"can't get going\" walks body-first to one thing", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url === "/api/chain-routine")
+        return Promise.resolve(new Response(JSON.stringify({
+          is_default: false,
+          routine: [{ id: "shower", name: "Shower", minutes: 15, tier: "keystone" }],
+        }), { status: 200 }));
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }));
+    localStorage.setItem("traverse.today", JSON.stringify({ v: 1, date: "2026-03-10", done: ["routine:shower"] }));
+    render(<TodayPage voice="plain" />);
+    expect(await screen.findByText("Chain done.")).toBeTruthy();
+    expect(screen.queryByText(/Start the chain/)).toBeNull();
+
+    fireEvent.click(screen.getByText("Can’t get going?"));
+    expect(screen.getByText("Sit up. Both feet on the floor.")).toBeTruthy();
+    expect(screen.queryByText("Chain done.")).toBeNull();
+    fireEvent.click(screen.getByText("Done"));
+    expect(screen.getByText("Stand up and get a glass of water.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Done"));
+    fireEvent.click(screen.getByText("Done"));
+    // Then one thing, and nothing else competing for attention.
+    const one = within(screen.getByRole("region", { name: "one thing" }));
+    expect(one.getByText(/now, one thing/)).toBeTruthy();
+    expect(one.getByText("Eat something")).toBeTruthy(); // 13:00
+    fireEvent.click(one.getByText("Doing it"));
+    expect(screen.getByText(/Put the phone down/)).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("traverse.today")!).stuck).toBeUndefined();
+  });
+
+  it("before the wake time asks nothing; \"I'm up\" starts the day", async () => {
+    vi.setSystemTime(new Date(2026, 2, 10, 6, 0));
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url === "/api/chain-routine")
+        return Promise.resolve(new Response(JSON.stringify({
+          is_default: false,
+          routine: [{ id: "shower", name: "Shower", minutes: 15, tier: "keystone" }],
+        }), { status: 200 }));
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }));
+    render(<TodayPage voice="plain" wakeDefault="07:30" sleepDefault="23:00" />);
+    expect(await screen.findByText("Not up yet.")).toBeTruthy();
+    expect(screen.queryByText("Shower")).toBeNull();
+    fireEvent.click(screen.getByText("I’m up"));
+    expect(await screen.findByText("Shower")).toBeTruthy();
+    expect(screen.getByText(/up since/)).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("traverse.today")!).upAt).toBeTruthy();
+  });
+
+  it("in the evening shows tomorrow's plan, and ending the day stays ended", async () => {
+    vi.setSystemTime(new Date(2026, 2, 10, 19, 15));
+    const t = (h: number, m = 0) => new Date(2026, 2, 11, h, m).toISOString();
+    const tomorrowBlocks = [
+      { id: "b1", planId: "p2", activityName: "Shower", activityType: "routine", isFixed: true, sequenceOrder: 1, status: "pending", startTime: t(7, 48), endTime: t(8, 3), metadata: { role: { type: "chain-step", required: true }, anchor_id: "teams", commitment_envelope: { envelope_id: "e", envelope_type: "prep" } } },
+      { id: "b2", planId: "p2", activityName: "NHS Teams", activityType: "commitment", isFixed: true, sequenceOrder: 2, status: "pending", startTime: t(10), endTime: t(11), activityId: "teams", metadata: { role: { type: "anchor", required: true }, anchor_id: "teams", timing_signals: { travel_duration_minutes: 0 } } },
+      { id: "b3", planId: "p2", activityName: "TLScontact", activityType: "commitment", isFixed: true, sequenceOrder: 3, status: "pending", startTime: t(12, 45), endTime: t(13, 45), activityId: "tls", metadata: { role: { type: "anchor", required: true }, anchor_id: "tls", timing_signals: { travel_duration_minutes: 30 } } },
+    ];
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url === "/api/daily-plan/mirror?date=2026-03-11")
+        return Promise.resolve(new Response(JSON.stringify({ time_blocks: tomorrowBlocks, show_state_prompt: false, triage_state: {} }), { status: 200 }));
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }));
+    const { unmount } = render(<TodayPage voice="plain" />);
+    const card = within(await screen.findByRole("region", { name: "tomorrow" }));
+    expect(card.getByText("07:48")).toBeTruthy();
+    expect(card.getByText(/NHS Teams/).textContent).toMatch(/10:00 · no travel/);
+    expect(card.getByText(/TLScontact/).textContent).toMatch(/12:45 · leave 12:15/);
+    expect(screen.getByText("Change tomorrow")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("End the day in the app"));
+    fireEvent.click(await screen.findByText("Yes, it helped."));
+    expect(await screen.findByText("That’s the day.")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "tomorrow" })).toBeTruthy();
+    expect(screen.queryByText("End the day in the app")).toBeNull();
+
+    // Opening Today again tonight: still closed, not asking again.
+    unmount();
+    render(<TodayPage voice="plain" />);
+    expect(await screen.findByText("That’s the day.")).toBeTruthy();
+    fireEvent.click(screen.getByText("open today again"));
+    expect(await screen.findByText("End the day in the app")).toBeTruthy();
   });
 
   it("with no plan, runs your own chain and remembers ticks on the device", async () => {

@@ -22,10 +22,17 @@ interface TodayDoc {
   /** Routine steps marked on a day with no plan. */
   done?: string[];
   skipped?: string[];
+  /** When the user tapped "I'm up". */
+  upAt?: string;
+  /** "Can't get going": when it was tapped and how far through the unstick steps. */
+  stuck?: { at: string; step: number };
+  /** The user closed the day in the app. */
+  ended?: boolean;
 }
 
 const INTENTIONS_KEY = 'traverse.intentions';
 const TODAY_KEY = 'traverse.today';
+const PLACE_KEY = 'traverse.place';
 
 /** Monday-based week key, local time: e.g. "2026-03-09". */
 export function weekKey(d: Date): string {
@@ -100,11 +107,17 @@ export function loadToday(now = new Date()): {
   chosen?: { intentionId: string; start: Date };
   done: string[];
   skipped: string[];
+  upAt?: Date;
+  stuck?: { at: Date; step: number };
+  ended: boolean;
 } {
   const doc = todayDoc(now);
   return {
     done: doc.done ?? [],
     skipped: doc.skipped ?? [],
+    upAt: doc.upAt ? new Date(doc.upAt) : undefined,
+    ended: doc.ended === true,
+    stuck: doc.stuck ? { at: new Date(doc.stuck.at), step: doc.stuck.step } : undefined,
     state: doc.state,
     chosen: doc.chosen ? { intentionId: doc.chosen.intentionId, start: new Date(doc.chosen.start) } : undefined,
   };
@@ -127,4 +140,39 @@ export function markTodayStep(stepId: string, status: 'done' | 'skipped', now = 
   const doc = todayDoc(now);
   const key = status === 'done' ? 'done' : 'skipped';
   write(TODAY_KEY, { ...doc, [key]: [...new Set([...(doc[key] ?? []), stepId])] });
+}
+
+export function markUp(at: Date | null, now = new Date()) {
+  write(TODAY_KEY, { ...todayDoc(now), upAt: at ? at.toISOString() : undefined });
+}
+
+/** Start, advance (step = how many unstick steps are done) or clear "stuck". */
+export function saveStuck(stuck: { at: Date; step: number } | null, now = new Date()) {
+  write(TODAY_KEY, {
+    ...todayDoc(now),
+    stuck: stuck ? { at: stuck.at.toISOString(), step: stuck.step } : undefined,
+  });
+}
+
+/**
+ * A rough location for daylight only: rounded to one decimal (~10 km) before
+ * it's stored, and never sent anywhere.
+ */
+export function loadPlace(): { lat: number; lon: number } | null {
+  const p = read<{ lat: number; lon: number }>(PLACE_KEY);
+  return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? p : null;
+}
+
+export function savePlace(place: { lat: number; lon: number } | null) {
+  if (!place) {
+    try { localStorage.removeItem(PLACE_KEY); } catch { /* noop */ }
+    return;
+  }
+  const r = (n: number) => Math.round(n * 10) / 10;
+  write(PLACE_KEY, { lat: r(place.lat), lon: r(place.lon) });
+}
+
+/** Close (or reopen) today. Tomorrow starts open, like everything else here. */
+export function markEnded(ended: boolean, now = new Date()) {
+  write(TODAY_KEY, { ...todayDoc(now), ended: ended || undefined });
 }

@@ -107,6 +107,9 @@ export interface FilteredTimeline {
 export interface MirrorData {
   /** user_preferences.keystone_activity, for the now engine */
   keystone?: string | null;
+  /** The plan's wake and sleep times (ISO): the edges of the day. */
+  plan_wake_time?: string | null;
+  plan_sleep_time?: string | null;
   /** Time blocks for display */
   time_blocks: TimeBlock[];
   /** Envelope-level timing signals for explicit start/leave/anchor guidance */

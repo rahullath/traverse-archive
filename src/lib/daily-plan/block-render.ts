@@ -11,14 +11,17 @@ export function deriveBlockState(block: TimeBlock, now: Date): BlockState {
 
 export function blockEnv(block: TimeBlock): string {
   const role = block.metadata?.role?.type;
+  const envelope = block.metadata?.commitment_envelope?.envelope_type;
   if (role === 'anchor') return 'anchor';
+  // Plans made before travel had its own type still say so in the envelope.
+  if (envelope === 'travel_there' || envelope === 'travel_back') return 'travel';
   if (role === 'exit-gate') return 'prep · exit';
   if (role === 'recovery') return 'recovery';
   const t = block.activityType;
   if (t === 'travel') return 'travel';
   if (t === 'meal') return 'meal';
   if (t === 'buffer') return 'buffer';
-  if (t === 'routine') return 'wake ramp';
+  if (t === 'routine') return 'your chain';
   return t;
 }
 

@@ -62,6 +62,9 @@ This is the most complex subsystem. The mental model:
 - **Exit Gate** (`src/lib/chains/exit-gate.ts`): A boolean checklist (keys, phone, meds, bag, etc.) that must be satisfied before the user leaves for an anchor.
 
 - **Plan Builder** (`src/lib/daily-plan/plan-builder.ts`, pure parts in `plan-blocks.ts`): anchors + chains, nothing else. It does not fill the day with focus blocks, meals, buffers or rest — free time stays free and the now engine decides what to show. Don't add filler back.
+  - One day, in order: the user's chain runs **once**, before the first anchor (with a 45 min margin before leaving). Later anchors get only an exit gate before their trip, or a "Ready for X" step when there's no trip. Never repeat the personal chain per anchor.
+  - Travel starts at the real leave time (anchor − travel). Two anchors in the same place with a short gap: stay out (no trip home and back). No recovery blocks are stored.
+  - Anchors chosen in Plan are the day's anchors; calendar events only stand in for a day that was never planned.
 
 - **Your chain** (`src/lib/chains/routine.ts`, `/api/chain-routine`, Plan → "your chain"): the user's own steps, tiers (keystone / needed / if time), order and "after" links, stored in `preferences.chain_routine`. Replaces template personal steps; runs Today directly on no-plan days.
 
@@ -71,7 +74,7 @@ This is the most complex subsystem. The mental model:
 
 ### Now Engine (`src/lib/now/`)
 
-The core of Today. `whatNow()` is a pure function: clock + optional state tap + anchors + chain steps + weekly intentions → next steps, the one time that matters (start-by / leave-by), free time as free time, a shortfall the user decides on, and intention offers. `inputFromTimeBlocks()` adapts persisted `time_blocks` (it collapses the plan builder's per-anchor duplicate prep chains into one activation chain). Read `docs/ARCHITECTURE_V3.md` before changing it; tests in `src/test/unit/now/` are real-day scenarios and define "correct".
+The core of Today. Today asks `/api/daily-plan/mirror?date=` with the user's local date (the server is UTC), shows tomorrow's plan in the evening, and "End the day" closes the day on the device. `whatNow()` is a pure function: clock + optional state tap + anchors + chain steps + weekly intentions → next steps, the one time that matters (start-by / leave-by), free time as free time, a shortfall the user decides on, whether the chain is done or it's before the wake time, and one suggestion at a time (an intention or a basic: eat, step outside, one surface) as its first physical step. "Can't get going?" walks body-first steps (`UNSTICK_STEPS`) before that one thing. Daylight comes from a rough location kept on the device (`daylight.ts`), never an API. `inputFromTimeBlocks()` adapts persisted `time_blocks` (it collapses the plan builder's per-anchor duplicate prep chains into one activation chain). Read `docs/ARCHITECTURE_V3.md` before changing it; tests in `src/test/unit/now/` are real-day scenarios and define "correct".
 
 ### No habits, no tracking
 
