@@ -57,11 +57,9 @@ This is the most complex subsystem. The mental model:
 
 - **Anchors** (`src/lib/anchors/`): Fixed external commitments (class, appointment, etc.) extracted from calendar events or manually added. Classified by type: `class | seminar | workshop | appointment | other`.
 
-- **Chains** (`src/lib/chains/`): Execution chains generated backward from anchor start time. Each chain contains a **commitment envelope** with five steps: `prep → travel_there → anchor → travel_back → recovery`. The `ChainGenerator` orchestrates this, incorporating travel duration, chain templates per anchor type, energy level, and daily context.
+- **Chains** (`src/lib/chains/`): Execution chains generated backward from anchor start time. Each chain contains a **commitment envelope** with five steps: `prep → travel_there → anchor → travel_back → recovery`. The `ChainGenerator` orchestrates this, incorporating travel duration, chain templates per anchor type, the user's own chain, and energy level.
 
 - **Exit Gate** (`src/lib/chains/exit-gate.ts`): A boolean checklist (keys, phone, meds, bag, etc.) that must be satisfied before the user leaves for an anchor.
-
-- **Daily Context** (`src/lib/context/daily-context.ts`): Aggregates yesterday's habit data (D-1, never same-day) into context that informs chain generation — substances, meds, hygiene, meals, energy flags, and duration priors.
 
 - **Plan Builder** (`src/lib/daily-plan/plan-builder.ts`, pure parts in `plan-blocks.ts`): anchors + chains, nothing else. It does not fill the day with focus blocks, meals, buffers or rest — free time stays free and the now engine decides what to show. Don't add filler back.
 
@@ -75,9 +73,9 @@ This is the most complex subsystem. The mental model:
 
 The core of Today. `whatNow()` is a pure function: clock + optional state tap + anchors + chain steps + weekly intentions → next steps, the one time that matters (start-by / leave-by), free time as free time, a shortfall the user decides on, and intention offers. `inputFromTimeBlocks()` adapts persisted `time_blocks` (it collapses the plan builder's per-anchor duplicate prep chains into one activation chain). Read `docs/ARCHITECTURE_V3.md` before changing it; tests in `src/test/unit/now/` are real-day scenarios and define "correct".
 
-### Habits (API only)
+### No habits, no tracking
 
-The habits UI is retired (`/habits*` redirects to `/settings`). The API under `src/pages/api/habits/` and Loop Habits import (`src/lib/import/enhanced-loop-habits-v2.ts`) remain for data export and the D-1 daily context. Whether to drop habits entirely is an open product decision — don't build new habit UI.
+traverse is not a productivity or habit tracker. Habits (UI, API, Loop import, the D-1 "daily context") were removed; `/habits*` redirects to `/settings`, which points people who want a tracker to Loop Habit Tracker. Don't add streaks, scores or tracking back.
 
 ### Funding (no billing)
 
@@ -88,7 +86,7 @@ traverse is donation-funded. There is no trial, subscription or paywall, and acc
 - Supabase PostgreSQL with RLS enabled on all user-facing tables
 - Migrations in `supabase/migrations/` (sequential timestamp naming)
 - Generated types in `src/types/supabase.ts`
-- Key tables (`user_tokens`, `token_transactions` are unused — no code reads or writes them, safe to drop in a migration; `habits`, `habit_entries` are API-only): `profiles`, `user_preferences`, `user_tokens`, `token_transactions`, `habits`, `habit_entries`, `daily_plans`, `time_blocks`, `exit_times`, `manual_anchors`, `calendar_events`, `calendar_sources`, `waitlist`
+- Key tables: `profiles`, `user_preferences`, `daily_plans`, `time_blocks`, `exit_times`, `manual_anchors`, `calendar_events`, `calendar_sources`, `waitlist`. Habit and token tables are dropped by `20261220000000_drop_habits_and_tokens.sql`.
 
 ### Styling
 

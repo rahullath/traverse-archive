@@ -163,12 +163,12 @@ and components were dead. Removed:
 
 ## 6. Open decisions (yours, not the code's)
 
-1. **Habits.** The UI is gone and the API remains. The Migration Guide says delete habits entirely,
-   but they also feed the D-1 daily context. Decide, then drop `habits` / `habit_entries` in a
-   migration, or keep the export path only.
-2. **Token tables (code done, tables left).** All token and trial code is gone: nothing reads or
-   writes `user_tokens` / `token_transactions`, and new preferences no longer get trial fields.
-   Drop the two tables in a migration when you're ready; the app won't notice.
+1. **Habits (dropped).** traverse is not a tracker. The habits API, Loop import, and the D-1 daily
+   context that fed chain generation are gone (one less DB round trip per plan). Settings links to
+   Loop Habit Tracker for anyone who wants one.
+2. **Habit + token tables.** `supabase/migrations/20261220000000_drop_habits_and_tokens.sql` drops
+   them and turns the signup token initialiser into a no-op. Irreversible: export first if you
+   want your habit history.
 3. **Your chain (done).** Plan → "your chain" edits one routine: steps, minutes, tier (keystone /
    needed / if time), order, and "after the step above" links. It is stored in
    `user_preferences.preferences.chain_routine` via `GET/PUT /api/chain-routine`

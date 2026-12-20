@@ -6,8 +6,8 @@ function getDefaultPreferences() {
   return {
     theme: "dark",
     accent_color: "#8b5cf6",
-    enabled_modules: ["daily-plan", "habits", "calendar"],
-    module_order: ["daily-plan", "habits", "calendar"],
+    enabled_modules: ["daily-plan", "calendar"],
+    module_order: ["daily-plan", "calendar"],
     dashboard_layout: {},
     ai_personality: "professional",
     ai_proactivity_level: 3,

@@ -135,6 +135,15 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
       </Card>
 
       <Card style={{ marginTop: 16 }}>
+        <div className="tv-label">tracking habits?</div>
+        <p className="tv-prose" style={{ margin: 0 }}>
+          traverse doesn't track habits or streaks — it helps you get through today. If you want a tracker,{' '}
+          <a href="https://loophabits.org" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>Loop Habit Tracker</a>{' '}
+          is a good one: free, open source, no ads, and your data stays on your phone. We're not affiliated; we just like it.
+        </p>
+      </Card>
+
+      <Card style={{ marginTop: 16 }}>
         <div className="tv-label">support traverse</div>
         <p className="tv-prose" style={{ margin: 0 }}>
           traverse is free and stays free — no trial, no paywall, nothing gets locked.
