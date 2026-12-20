@@ -139,6 +139,8 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
   const [day, setDay] = useState<PlanDay>(defaultDay);
   const [anchors, setAnchors] = useState<PlannedAnchor[]>([]);
   const [travelIdx, setTravelIdx] = useState(0);
+  // Changing one anchor's travel from the result: go straight back to it.
+  const [editingTravel, setEditingTravel] = useState(false);
   const [energy, setEnergy] = useState<EnergyState | null>(null);
 
   const [events, setEvents] = useState<CalendarEventOption[]>([]);
@@ -241,6 +243,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
   const chooseTravel = (t: TravelChoice) => {
     setAnchors(list => list.map((a, i) => (i === travelIdx ? { ...a, travel: t } : a)));
     setPlan(null);
+    if (editingTravel) { setEditingTravel(false); setStep(4); return; }
     if (travelIdx < anchors.length - 1) setTravelIdx(i => i + 1);
     else next();
   };
@@ -361,6 +364,15 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
   }
 
   const travelFor = anchors[travelIdx];
+  const noTravelButton = (online: boolean) => (
+    <button
+      className={`tv-btn${online ? ' tv-btn--primary' : ''}`}
+      onClick={() => chooseTravel({ label: 'No travel', totalMinutes: 0, maxLateMinutes: 0, departureSlots: [], sameLocation: true })}
+    >
+      <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>At home or online — no travel</span>
+      <span className="tv-btn__hint">{online ? 'looks like a call' : 'no trip'}</span>
+    </button>
+  );
 
   return (
     <Page theme={theme} density={density} motion={motion} active="plan">
@@ -479,18 +491,16 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
         <PlanStep
           label={`travel · ${anchors.length > 1 ? `${travelIdx + 1} of ${anchors.length}` : 'reusable location profile'}`}
           title={`How do you get to ${travelFor.title}?`}
-          caption="Pick a saved profile, or add a new one — reusable later in Settings → Travel. Home and same-location anchors skip this."
+          caption={`${formatTime(new Date(travelFor.startISO), timeFormat)}. Pick a saved place, or add one (reusable in Settings → Travel). Calls and things at home need no travel.`}
         >
+          {looksOnline(travelFor.title) && noTravelButton(true)}
           {profiles.map(p => (
             <button key={p.id} className="tv-btn" onClick={() => chooseTravel({ label: p.label, totalMinutes: p.travel_minutes, maxLateMinutes: p.strict_by_default ? 0 : 5, departureSlots: p.departure_slots, sameLocation: false })}>
               <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>{p.label}</span>
               <span className="tv-btn__hint">{p.travel_minutes} min{p.strict_by_default ? ' · strict' : ''}</span>
             </button>
           ))}
-          <button className="tv-btn" onClick={() => chooseTravel({ label: 'Same location', totalMinutes: 0, maxLateMinutes: 0, departureSlots: [], sameLocation: true })}>
-            <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>Same location — no travel</span>
-            <span className="tv-btn__hint">0 min · no block</span>
-          </button>
+          {!looksOnline(travelFor.title) && noTravelButton(false)}
           {!addingProfile ? (
             <button className="tv-btn tv-btn--quiet" onClick={() => setAddingProfile(true)}>
               <span>+ add a location profile</span>
@@ -528,6 +538,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
           onWake={setWake}
           onSleep={setSleep}
           onAnchorType={(key, t) => setAnchors(list => list.map(a => (a.key === key ? { ...a, type: t } : a)))}
+          onChangeTravel={i => { setTravelIdx(i); setEditingTravel(true); setStep(3); }}
           plan={plan}
           generating={generating}
           error={genError}
@@ -548,6 +559,22 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
   );
 }
 
+/**
+ * Minutes between the end of the chain and leaving (or the anchor starting):
+ * the margin the first chain keeps in case things take longer.
+ */
+export function spareBeforeLeaving(blocks: TimeBlock[], leave: Date): number {
+  const chainEnd = blocks
+    .filter(b => b.activityType !== 'travel' && b.metadata?.role?.type !== 'anchor' && +new Date(b.endTime) <= +leave)
+    .reduce((latest, b) => Math.max(latest, +new Date(b.endTime)), 0);
+  return chainEnd ? Math.max(0, Math.round((+leave - chainEnd) / 60_000)) : 0;
+}
+
+/** Calls and video meetings need no travel: offer that first. */
+export function looksOnline(title: string): boolean {
+  return /\b(teams|zoom|meet|google meet|call|online|webinar|video|phone|skype|facetime|virtual)\b/i.test(title);
+}
+
 // ─── Sub-components ─────────────────────────────────────────────────────────
 
 const timeInputStyle = fieldStyle;
@@ -565,8 +592,9 @@ function PlanStep({ label, title, caption, children }: {
   );
 }
 
-function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAnchorType, plan, generating, error, timeFormat, onRetry, onOpen, onBack }: {
+function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAnchorType, onChangeTravel, plan, generating, error, timeFormat, onRetry, onOpen, onBack }: {
   anchors: PlannedAnchor[];
+  onChangeTravel: (index: number) => void;
   day: PlanDay;
   wake: string;
   sleep: string;
@@ -596,10 +624,14 @@ function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAnchorType, 
       </div>
     );
   }
-  const blocks = plan?.timeBlocks ?? [];
+  // In time order; recovery is free time, not a block (older plans had it).
+  const blocks = [...(plan?.timeBlocks ?? [])]
+    .filter(b => b.metadata?.role?.type !== 'recovery')
+    .sort((a, b) => +new Date(a.startTime) - +new Date(b.startTime) || a.sequenceOrder - b.sequenceOrder);
   const now = new Date();
   const anchorBlock = blocks.find(b => b.metadata?.role?.type === 'anchor');
   const timing = anchorBlock?.metadata?.timing_signals;
+  const marginMinutes = timing ? spareBeforeLeaving(blocks, new Date(timing.ready_to_leave_by)) : 0;
 
   return (
     <div className="tv-prompt" style={{ borderTop: 'none', paddingTop: 0 }}>
@@ -613,10 +645,27 @@ function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAnchorType, 
           startBy={formatTime(timing.suggested_start_by, timeFormat)}
           leaveBy={timing.travel_duration_minutes > 0 ? formatTime(timing.ready_to_leave_by, timeFormat) : null}
           anchorAt={formatTime(timing.anchor_at, timeFormat)}
-          note={timing.travel_duration_minutes > 0
-            ? `${timing.travel_duration_minutes} min travel · effective deadline ${formatTime(timing.effective_arrival_deadline, timeFormat)} (max late ${timing.max_late_minutes}min)`
-            : 'Same location — no travel block, no leave-by needed.'}
+          note={[
+            timing.travel_duration_minutes > 0 ? `${timing.travel_duration_minutes} min travel` : 'no travel',
+            marginMinutes > 0 ? `${marginMinutes} min spare before ${timing.travel_duration_minutes > 0 ? 'leaving' : 'it starts'}, in case things take longer` : null,
+          ].filter(Boolean).join(' · ')}
         />
+      )}
+
+      {anchors.length > 0 && (
+        <section className="tv-plan-anchors" aria-label="travel per anchor" style={{ marginBottom: 8 }}>
+          {anchors.map((a, i) => (
+            <div key={a.key} className="tv-setting">
+              <div className="tv-setting__label">
+                <span className="tv-setting__name">{a.title}</span>
+                <span className="tv-setting__hint">
+                  {formatTime(new Date(a.startISO), timeFormat)} · {a.travel && !a.travel.sameLocation ? `${a.travel.label} · ${a.travel.totalMinutes} min` : 'no travel'}
+                </span>
+              </div>
+              <button className="tv-close" aria-label={`change travel for ${a.title}`} onClick={() => onChangeTravel(i)}>change</button>
+            </div>
+          ))}
+        </section>
       )}
 
       <section style={{ display: 'flex', flexDirection: 'column' }}>

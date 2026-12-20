@@ -70,7 +70,9 @@ export interface ChainGeneratorOptions {
 /**
  * Constants
  */
-const CHAIN_COMPLETION_BUFFER_MINUTES = 45; // Time buffer before anchor start
+const CHAIN_COMPLETION_BUFFER_MINUTES = 45; // Margin between the first chain and leaving
+/** Stay out between two anchors in the same place unless the gap is this much longer than a round trip. */
+const STAY_OUT_MARGIN_MINUTES = 60;
 const DEFAULT_TRAVEL_DURATION_MINUTES = 30; // Fallback travel duration
 const PREP_DURATION_MINUTES = 15; // Default prep time
 const PREP_DURATION_SEMINAR_MINUTES = 25; // Extended prep for seminars/workshops
@@ -150,18 +152,39 @@ export class ChainGenerator {
       return [];
     }
 
-    for (const anchor of anchors) {
+    // One day, in order. The personal chain happens once, before the first
+    // anchor; later anchors only need the exit gate and the trip.
+    const sorted = [...anchors].sort((a, b) => a.start.getTime() - b.start.getTime());
+    const travelPlans = await Promise.all(sorted.map(a => this.getTravelPlan(a, options)));
+
+    // Two anchors in the same place, close together: stay out instead of
+    // going home and straight back.
+    const stayOutAfter = new Set<number>();
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = travelPlans[i - 1];
+      const cur = travelPlans[i];
+      if (prev.suppressTravel || cur.suppressTravel) continue;
+      const samePlace =
+        normalizeLocationLabel(sorted[i - 1].location_label || sorted[i - 1].location) ===
+        normalizeLocationLabel(sorted[i].location_label || sorted[i].location);
+      const gapMinutes = (sorted[i].start.getTime() - sorted[i - 1].end.getTime()) / 60_000;
+      if (samePlace && gapMinutes < prev.duration + cur.duration + STAY_OUT_MARGIN_MINUTES) {
+        stayOutAfter.add(i - 1);
+      }
+    }
+
+    for (let i = 0; i < sorted.length; i++) {
+      const anchor = sorted[i];
       try {
-        const chain = await this.generateChainForAnchor(
-          anchor,
-          options,
-        );
+        const chain = await this.generateChainForAnchor(anchor, options, {
+          firstOfDay: i === 0,
+          travelPlan: travelPlans[i],
+          alreadyThere: stayOutAfter.has(i - 1),
+          stayOut: stayOutAfter.has(i),
+        });
         chains.push(chain);
       } catch (error) {
-        console.error(
-          `Failed to generate chain for anchor ${anchor.id}:`,
-          error,
-        );
+        console.error(`Failed to generate chain for anchor ${anchor.id}:`, error);
         // Continue with other anchors even if one fails
       }
     }
@@ -182,6 +205,15 @@ export class ChainGenerator {
   private async generateChainForAnchor(
     anchor: Anchor,
     options: ChainGeneratorOptions,
+    day: {
+      /** The first anchor of the day gets the user's whole chain. */
+      firstOfDay: boolean;
+      travelPlan?: TravelPlan;
+      /** Coming straight from the previous anchor in the same place. */
+      alreadyThere?: boolean;
+      /** Staying out for the next anchor: no trip home after this one. */
+      stayOut?: boolean;
+    } = { firstOfDay: true },
   ): Promise<ExecutionChain> {
     console.log("[Chain Generator] Starting chain generation for anchor:", {
       anchorId: anchor.id,
@@ -191,8 +223,9 @@ export class ChainGenerator {
       location: anchor.location || "none",
     });
 
-    const travelPlan = await this.getTravelPlan(anchor, options);
-    const travelDuration = travelPlan.duration;
+    const travelPlan = day.travelPlan ?? (await this.getTravelPlan(anchor, options));
+    // Minutes of travel to get there today (0 when already there).
+    const travelDuration = day.alreadyThere || travelPlan.suppressTravel ? 0 : travelPlan.duration;
 
     console.log("[Chain Generator] Travel duration calculated:", {
       anchorId: anchor.id,
@@ -203,11 +236,17 @@ export class ChainGenerator {
     });
 
     // Calculate Chain Completion Deadline
-    const chainCompletionDeadline = this.calculateChainCompletionDeadline(
-      anchor,
-      travelDuration,
-      travelPlan.selectedDepartureTime,
-    );
+    // The first chain of the day keeps a margin before leaving; later ones
+    // end right at the leave time (the gate is the last thing before the door).
+    const chainCompletionDeadline = day.firstOfDay
+      ? this.calculateChainCompletionDeadline(
+          anchor,
+          travelDuration,
+          day.alreadyThere ? undefined : travelPlan.selectedDepartureTime,
+        )
+      : day.alreadyThere || !travelPlan.selectedDepartureTime
+        ? new Date(anchor.start.getTime() - travelDuration * 60_000)
+        : new Date(travelPlan.selectedDepartureTime);
 
     console.log("[Chain Generator] Chain Completion Deadline:", {
       anchorId: anchor.id,
@@ -219,7 +258,7 @@ export class ChainGenerator {
     // Load chain template for anchor type (with fallback handling)
     // Requirements: Design - Error Handling - Chain Generation Failures
     const baseTemplate = getChainTemplate(anchor.type);
-    const template =
+    const fullTemplate =
       options.chainRoutine && options.chainRoutine.length > 0
         ? applyRoutine(baseTemplate, options.chainRoutine)
         : applyChainStepOverrides(
@@ -227,6 +266,11 @@ export class ChainGenerator {
             options.chainStepOverrides,
             options.chainCustomSteps || [],
           );
+    const template = day.firstOfDay
+      ? travelDuration > 0
+        ? fullTemplate
+        : withoutLeaving(fullTemplate, anchor)
+      : laterAnchorTemplate(fullTemplate, anchor, travelDuration > 0);
     const templateFallbackUsed = !CHAIN_TEMPLATES[anchor.type];
 
     if (templateFallbackUsed) {
@@ -263,8 +307,9 @@ export class ChainGenerator {
     const commitmentEnvelope = this.generateCommitmentEnvelope(
       anchor,
       chainSteps,
-      travelDuration,
+      travelPlan.duration,
       travelPlan,
+      { skipThere: !!day.alreadyThere, skipBack: !!day.stayOut },
     );
 
     console.log("[Chain Generator] Commitment envelope generated:", {
@@ -409,6 +454,7 @@ export class ChainGenerator {
     chainSteps: ChainStepInstance[],
     travelDuration: number,
     travelPlan: TravelPlan,
+    legs: { skipThere: boolean; skipBack: boolean } = { skipThere: false, skipBack: false },
   ): CommitmentEnvelope {
     const envelopeId = uuidv4();
     const chainId = chainSteps[0]?.chain_id || uuidv4();
@@ -450,29 +496,40 @@ export class ChainGenerator {
       travelMetadata.fallback_reason = "Travel service unavailable";
     }
 
-    const travelThereStart = travelPlan.suppressTravel
+    // Each leg can be skipped on its own (staying out between anchors).
+    const noThere = travelPlan.suppressTravel || legs.skipThere;
+    const noBack = travelPlan.suppressTravel || legs.skipBack;
+    const legMetadata = (skipped: boolean) => ({
+      ...travelMetadata,
+      travel_profile: { ...travelMetadata.travel_profile, suppress_travel: skipped },
+      ...(skipped && !travelPlan.suppressTravel ? { stay_out: true } : {}),
+    });
+
+    // Leave at the real leave time: arrival minus travel (or the chosen
+    // departure slot). Any margin sits before this, not inside the trip.
+    const travelThereStart = noThere
       ? new Date(anchor.start)
       : travelPlan.selectedDepartureTime
         ? new Date(travelPlan.selectedDepartureTime)
-        : prepEnd;
-    const travelThereEnd = travelPlan.suppressTravel
+        : new Date(anchor.start.getTime() - travelDuration * 60 * 1000);
+    const travelThereEnd = noThere
       ? new Date(anchor.start)
       : new Date(travelThereStart.getTime() + travelDuration * 60 * 1000);
 
     const travelThere: ChainStepInstance = {
       step_id: uuidv4(),
       chain_id: chainId,
-      name: travelPlan.suppressTravel
+      name: noThere
         ? `No travel needed for ${anchor.title}`
         : "Travel to " + anchor.title,
       start_time: travelThereStart,
       end_time: travelThereEnd,
-      duration: travelPlan.suppressTravel ? 0 : travelDuration,
+      duration: noThere ? 0 : travelDuration,
       is_required: true,
       can_skip_when_late: false,
       status: "pending",
       role: "chain-step",
-      metadata: travelMetadata,
+      metadata: legMetadata(noThere),
     };
 
     // Calculate anchor block
@@ -503,24 +560,24 @@ export class ChainGenerator {
     };
 
     const travelBackStart = new Date(anchor.end);
-    const travelBackEnd = travelPlan.suppressTravel
+    const travelBackEnd = noBack
       ? new Date(anchor.end)
       : new Date(travelBackStart.getTime() + travelDuration * 60 * 1000);
 
     const travelBack: ChainStepInstance = {
       step_id: uuidv4(),
       chain_id: chainId,
-      name: travelPlan.suppressTravel
+      name: noBack
         ? `No return travel for ${anchor.title}`
         : "Travel from " + anchor.title,
       start_time: travelBackStart,
       end_time: travelBackEnd,
-      duration: travelPlan.suppressTravel ? 0 : travelDuration,
+      duration: noBack ? 0 : travelDuration,
       is_required: true,
       can_skip_when_late: false,
       status: "pending",
       role: "chain-step",
-      metadata: travelMetadata,
+      metadata: legMetadata(noBack),
     };
 
     // Calculate recovery buffer (duration based on anchor length)
@@ -919,6 +976,7 @@ export class ChainGenerator {
     });
 
     for (const { step, type } of envelopeSteps) {
+      const isTravel = type === "travel_there" || type === "travel_back";
       const metadata: TimeBlockMetadata = {
         // Chain semantics
         role: {
@@ -968,7 +1026,7 @@ export class ChainGenerator {
         planId,
         startTime: step.start_time,
         endTime: step.end_time,
-        activityType: this.mapRoleToActivityType(step.role),
+        activityType: isTravel ? "travel" : this.mapRoleToActivityType(step.role),
         activityName: step.name,
         activityId: chain.anchor_id,
         isFixed: true,
@@ -1000,6 +1058,27 @@ export class ChainGenerator {
         return "routine";
     }
   }
+}
+
+/**
+ * What a later anchor in the day needs: the exit gate before a trip, or a
+ * single "ready for" moment when there's no trip. The personal chain has
+ * already happened before the first anchor.
+ */
+function laterAnchorTemplate(template: ChainTemplate, anchor: Anchor, travels: boolean): ChainTemplate {
+  const gate = template.steps.find(s => s.id === "exit-gate");
+  const step: ChainStep = travels
+    ? gate ?? { id: "exit-gate", name: "Exit gate: keys, phone, meds", duration_estimate: 5, is_required: true, can_skip_when_late: false }
+    : { id: "ready-for-anchor", name: `Ready for ${anchor.title}`, duration_estimate: 5, is_required: true, can_skip_when_late: false };
+  return { ...template, steps: [{ ...step, after: undefined }] };
+}
+
+/** Nobody leaves for a call at home: the exit gate becomes "ready for". */
+function withoutLeaving(template: ChainTemplate, anchor: Anchor): ChainTemplate {
+  return {
+    ...template,
+    steps: template.steps.map(s => (s.id === "exit-gate" ? { ...s, name: `Ready for ${anchor.title}` } : s)),
+  };
 }
 
 // Export singleton instance

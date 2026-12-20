@@ -15,7 +15,8 @@ describe("PlanPage", () => {
       "fetch",
       vi.fn((url: string, init?: RequestInit) => {
         if (url.startsWith("/api/calendar/events")) return json({ events: [] });
-        if (url.startsWith("/api/location-travel-profiles")) return json({ profiles: [] });
+        if (url.startsWith("/api/location-travel-profiles"))
+          return json({ profiles: [{ id: "p1", label: "City Centre", travel_minutes: 30, departure_slots: [], strict_by_default: true }] });
         if (url === "/api/daily-plan/generate") {
           generateBodies.push(JSON.parse(String(init?.body)));
           return json({ plan: { timeBlocks: [] } });
@@ -44,36 +45,52 @@ describe("PlanPage", () => {
     render(<PlanPage voice="plain" anchorless="choice" wakeDefault="08:00" sleepDefault="00:00" />);
     expect(screen.getByText(/build a chain · tomorrow/)).toBeTruthy();
 
-    addAnchor("Linguistics lecture", "10:00", 120);
-    addAnchor("Dentist", "15:30");
+    addAnchor("NHS Teams", "10:00");
+    addAnchor("TLScontact", "12:45");
     expect(screen.getByRole("list", { name: "anchors for tomorrow" }).querySelectorAll("li")).toHaveLength(2);
     fireEvent.click(screen.getByText("Continue with 2 anchors"));
     fireEvent.click(screen.getByText("Washed and dressed."));
     fireEvent.click(screen.getByText("A bit foggy."));
-    expect(screen.getByText("How do you get to Linguistics lecture?")).toBeTruthy();
-    fireEvent.click(screen.getByText(/Same location/));
-    expect(screen.getByText("How do you get to Dentist?")).toBeTruthy();
-    fireEvent.click(screen.getByText(/Same location/));
+
+    // A Teams call: "no travel" comes first and says why.
+    expect(screen.getByText("How do you get to NHS Teams?")).toBeTruthy();
+    const first = screen.getAllByRole("button")[0];
+    expect(first.textContent).toMatch(/no travel.*looks like a call/);
+    fireEvent.click(first);
+    expect(screen.getByText("How do you get to TLScontact?")).toBeTruthy();
+    await screen.findByText("City Centre");
+    expect(screen.getAllByRole("button")[0].textContent).toMatch(/City Centre/);
+    fireEvent.click(screen.getByText("City Centre"));
 
     await waitFor(() => expect(generateBodies).toHaveLength(1));
     const body = generateBodies[0];
     const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
     expect(body.date).toBe(`${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`);
-    expect(body.manualAnchors.map((a: any) => a.title)).toEqual(["Linguistics lecture", "Dentist"]);
-    expect(body.manualAnchors[0].anchor_type).toBe("class");
-    const mins = (+new Date(body.manualAnchors[0].end_time) - +new Date(body.manualAnchors[0].start_time)) / 60000;
-    expect(mins).toBe(120);
+    expect(body.manualAnchors.map((a: any) => [a.title, a.location_label, a.location_travel_minutes])).toEqual([
+      ["NHS Teams", null, 0],
+      ["TLScontact", "City Centre", 30],
+    ]);
     expect(new Date(body.wakeTime).getDate()).toBe(tomorrow.getDate());
     expect(new Date(body.wakeTime).getHours()).toBe(8);
     // 00:00 sleep rolls over to after wake
     expect(+new Date(body.sleepTime)).toBeGreaterThan(+new Date(body.wakeTime));
     expect(screen.getByText(/it'll be on Today tomorrow/)).toBeTruthy();
 
-    // Adjusting one anchor's type and rebuilding sends the new value
-    fireEvent.click(screen.getAllByText("Appt")[1]);
-    fireEvent.click(screen.getByText("Rebuild the chain"));
+    // Each anchor's travel is on the result, and fixable without starting over.
+    const travel = screen.getByRole("region", { name: "travel per anchor" });
+    expect(travel.textContent).toMatch(/NHS Teams.*no travel.*TLScontact.*City Centre · 30 min/);
+    fireEvent.click(screen.getByLabelText("change travel for TLScontact"));
+    expect(screen.getByText("How do you get to TLScontact?")).toBeTruthy();
+    fireEvent.click(screen.getByText("At home or online — no travel"));
     await waitFor(() => expect(generateBodies).toHaveLength(2));
-    expect(generateBodies[1].manualAnchors[1].anchor_type).toBe("appointment");
+    expect(generateBodies[1].manualAnchors[0].location_label).toBeNull();
+    expect(generateBodies[1].manualAnchors[1].location_label).toBeNull();
+
+    // Adjusting one anchor's type and rebuilding sends the new value
+    fireEvent.click(screen.getAllByText("Class")[1]);
+    fireEvent.click(screen.getByText("Rebuild the chain"));
+    await waitFor(() => expect(generateBodies).toHaveLength(3));
+    expect(generateBodies[2].manualAnchors[1].anchor_type).toBe("class");
   });
 
   it("an anchor can be removed, and switching day starts the list over", () => {
