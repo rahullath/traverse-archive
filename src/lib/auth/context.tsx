@@ -12,8 +12,6 @@ import type {
   AuthContextType,
   AuthState,
   User,
-  TokenBalance,
-  TrialStatus,
   OAuthProvider,
   UserProfile,
 } from "./types";
@@ -27,8 +25,6 @@ const initialAuthState: AuthState = {
   session: null,
   isLoading: true,
   isAuthenticated: false,
-  tokenBalance: null,
-  trialStatus: null,
   error: null,
 };
 
@@ -36,7 +32,7 @@ const initialAuthState: AuthState = {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authState, setAuthState] = useState<AuthState>(initialAuthState);
 
-  // Refresh user data including token balance and trial status
+  // Refresh user data
   const refreshUserData = useCallback(async () => {
     try {
       const user = await authService.getCurrentUser();
@@ -47,25 +43,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           user: null,
           session: null,
           isAuthenticated: false,
-          tokenBalance: null,
-          trialStatus: null,
           isLoading: false,
           error: null,
         }));
         return;
       }
 
-      // traverse is donation-funded: no token balance or trial to load.
-      const tokenBalance = null;
-      const trialStatus = null;
-
       setAuthState((prev) => ({
         ...prev,
         user,
         session: user.session,
         isAuthenticated: true,
-        tokenBalance,
-        trialStatus,
         isLoading: false,
         error: null,
       }));
@@ -79,32 +67,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }));
     }
   }, []);
-
-  // Refresh token balance only
-  const refreshTokenBalance = useCallback(async () => {
-    if (!authState.user) return;
-
-    try {
-      const tokenBalance = null;
-      const trialStatus = null;
-
-      setAuthState((prev) => ({
-        ...prev,
-        tokenBalance,
-        trialStatus,
-        error: null,
-      }));
-    } catch (error) {
-      console.error("Error refreshing token balance:", error);
-      setAuthState((prev) => ({
-        ...prev,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to refresh token balance",
-      }));
-    }
-  }, [authState.user]);
 
   // Sign in with email and password
   const signInWithEmail = useCallback(
@@ -233,47 +195,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
   }, []);
-
-  // Deduct tokens
-  const deductTokens = useCallback(
-    async (
-      amount: number,
-      description: string,
-      metadata?: any,
-    ): Promise<boolean> => {
-      if (!authState.user) return false;
-
-      try {
-        const success = await authService.deductTokens(
-          authState.user.id,
-          amount,
-          description,
-          metadata,
-        );
-
-        if (success) {
-          // Refresh token balance after successful deduction
-          await refreshTokenBalance();
-        } else {
-          setAuthState((prev) => ({
-            ...prev,
-            error: "Insufficient tokens or deduction failed",
-          }));
-        }
-
-        return success;
-      } catch (error) {
-        console.error("Token deduction error:", error);
-        setAuthState((prev) => ({
-          ...prev,
-          error:
-            error instanceof Error ? error.message : "Token deduction failed",
-        }));
-        return false;
-      }
-    },
-    [authState.user, refreshTokenBalance],
-  );
 
   // Update profile
   const updateProfile = useCallback(
@@ -440,8 +361,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     signUpWithEmail,
     signInWithOAuth,
     signOut,
-    refreshTokenBalance,
-    deductTokens,
     refreshUserData,
     updateProfile,
   };
@@ -471,20 +390,6 @@ export function useRequireAuth(): AuthContextType {
   }
 
   return auth;
-}
-
-// Hook for token operations
-export function useTokens() {
-  const auth = useAuth();
-
-  return {
-    balance: auth.tokenBalance?.balance || 0,
-    totalEarned: auth.tokenBalance?.total_earned || 0,
-    totalSpent: auth.tokenBalance?.total_spent || 0,
-    trialStatus: auth.trialStatus,
-    deductTokens: auth.deductTokens,
-    refreshBalance: auth.refreshTokenBalance,
-  };
 }
 
 // Export context for advanced usage

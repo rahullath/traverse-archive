@@ -166,9 +166,9 @@ and components were dead. Removed:
 1. **Habits.** The UI is gone and the API remains. The Migration Guide says delete habits entirely,
    but they also feed the D-1 daily context. Decide, then drop `habits` / `habit_entries` in a
    migration, or keep the export path only.
-2. **Token tables.** `src/lib/auth/service.ts` still initialises `user_tokens` on signup (and
-   `src/lib/tokens/service.ts` imports a `./types` that doesn't exist). Remove both and drop
-   `user_tokens` / `token_transactions` once you've confirmed nothing reads them in production.
+2. **Token tables (code done, tables left).** All token and trial code is gone: nothing reads or
+   writes `user_tokens` / `token_transactions`, and new preferences no longer get trial fields.
+   Drop the two tables in a migration when you're ready; the app won't notice.
 3. **Your chain (done).** Plan → "your chain" edits one routine: steps, minutes, tier (keystone /
    needed / if time), order, and "after the step above" links. It is stored in
    `user_preferences.preferences.chain_routine` via `GET/PUT /api/chain-routine`
@@ -176,9 +176,11 @@ and components were dead. Removed:
    type's personal steps (each anchor keeps its exit gate) and writes `step_tier` / `step_after` into
    block metadata, which `inputFromTimeBlocks` honours. On days with no plan, Today runs the routine
    directly, with ticks kept on the device. Changes take effect from the next plan generation.
-4. **Plan generation still fills the day.** Today ignores the filler now, but `plan-builder.ts`
-   (2,000 lines) still creates buffers and recovery blocks. Once Today is trusted, the builder can
-   shrink to "anchors + chain steps" and the engine does the rest.
+4. **Plan builder slimmed (done).** `plan-builder.ts` (2,046 lines → ~140) now does anchors +
+   chains only: no tail plan (focus block, dinner, evening routine, transitions), meal placement,
+   wake ramp or exit-time rows. Pure parts live in `plan-blocks.ts`. Recalculate carries done /
+   skipped over by step, not by start time (`carryOverStatus`), since every time moves.
+   Removed with it: `wake-ramp.ts`, `location-state.ts`, `exit-time-calculator.ts`.
 
 ## 7. Definition of done
 

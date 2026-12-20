@@ -18,10 +18,6 @@ function getDefaultUserPreferences() {
     keystone_activity: null,
     max_late_minutes_default: 0,
     strict_late_default: true,
-    subscription_status: "trial",
-    trial_end_date: new Date(
-      Date.now() + 30 * 24 * 60 * 60 * 1000,
-    ).toISOString(),
   };
 }
 

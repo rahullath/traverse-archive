@@ -324,16 +324,6 @@ describe("Recalculation Integration Tests", () => {
       expect(useExistingChainGenerator).toBe(true);
     });
 
-    it("should use existing WakeRampGenerator", async () => {
-      const useExistingWakeRampGenerator = true;
 
-      expect(useExistingWakeRampGenerator).toBe(true);
-    });
-
-    it("should use existing LocationStateTracker", async () => {
-      const useExistingLocationStateTracker = true;
-
-      expect(useExistingLocationStateTracker).toBe(true);
-    });
   });
 });

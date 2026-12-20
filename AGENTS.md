@@ -37,7 +37,7 @@ Configured in `tsconfig.json` and `vitest.config.ts`:
 
 1. **Server-side (API routes and middleware):** `createServerAuth(cookies)` from `src/lib/auth/simple-multi-user.ts` returns a `ServerAuth` instance. Call `serverAuth.requireAuth()` to get the authenticated user or throw. Access `serverAuth.supabase` for a user-scoped Supabase client. This is the pattern used in all API routes.
 
-2. **Client-side (React components):** `AuthProvider` in `src/lib/auth/context.tsx` wraps the app. Use `useAuth()` to access user, session, token balance, trial status, and auth actions.
+2. **Client-side (React components):** `AuthProvider` in `src/lib/auth/context.tsx` wraps the app. Use `useAuth()` to access user, session and auth actions.
 
 `user_id` is always derived from the server session, never trusted from client payload.
 
@@ -61,11 +61,11 @@ This is the most complex subsystem. The mental model:
 
 - **Exit Gate** (`src/lib/chains/exit-gate.ts`): A boolean checklist (keys, phone, meds, bag, etc.) that must be satisfied before the user leaves for an anchor.
 
-- **Wake Ramp** (`src/lib/chains/wake-ramp.ts`): Mandatory startup sequence after waking. Duration varies by energy level (75–120 min). Skipped if plan starts 2+ hours after wake time.
-
 - **Daily Context** (`src/lib/context/daily-context.ts`): Aggregates yesterday's habit data (D-1, never same-day) into context that informs chain generation — substances, meds, hygiene, meals, energy flags, and duration priors.
 
-- **Plan Builder** (`src/lib/daily-plan/plan-builder.ts`): Orchestrates plan generation. Takes wake/sleep time, energy state, and anchors, then produces time blocks including chains, wake ramp, and meal placements. Meal placement follows anchor-aware scheduling with 3-hour minimum gap and defined meal windows.
+- **Plan Builder** (`src/lib/daily-plan/plan-builder.ts`, pure parts in `plan-blocks.ts`): anchors + chains, nothing else. It does not fill the day with focus blocks, meals, buffers or rest — free time stays free and the now engine decides what to show. Don't add filler back.
+
+- **Your chain** (`src/lib/chains/routine.ts`, `/api/chain-routine`, Plan → "your chain"): the user's own steps, tiers (keystone / needed / if time), order and "after" links, stored in `preferences.chain_routine`. Replaces template personal steps; runs Today directly on no-plan days.
 
 ### Daily Plan API
 
@@ -88,7 +88,7 @@ traverse is donation-funded. There is no trial, subscription or paywall, and acc
 - Supabase PostgreSQL with RLS enabled on all user-facing tables
 - Migrations in `supabase/migrations/` (sequential timestamp naming)
 - Generated types in `src/types/supabase.ts`
-- Key tables (`user_tokens`, `token_transactions`, `habits`, `habit_entries` are legacy: nothing in the app writes tokens any more; drop them in a migration once you're sure): `profiles`, `user_preferences`, `user_tokens`, `token_transactions`, `habits`, `habit_entries`, `daily_plans`, `time_blocks`, `exit_times`, `manual_anchors`, `calendar_events`, `calendar_sources`, `waitlist`
+- Key tables (`user_tokens`, `token_transactions` are unused — no code reads or writes them, safe to drop in a migration; `habits`, `habit_entries` are API-only): `profiles`, `user_preferences`, `user_tokens`, `token_transactions`, `habits`, `habit_entries`, `daily_plans`, `time_blocks`, `exit_times`, `manual_anchors`, `calendar_events`, `calendar_sources`, `waitlist`
 
 ### Styling
 
