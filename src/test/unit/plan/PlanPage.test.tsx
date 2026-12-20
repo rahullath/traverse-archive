@@ -26,60 +26,92 @@ describe("PlanPage", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("sends the chosen anchor type, duration and onboarding sleep time", async () => {
-    render(<PlanPage voice="plain" anchorless="choice" wakeDefault="08:00" sleepDefault="00:00" />);
+  afterEach(() => vi.useRealTimers());
 
-    fireEvent.change(screen.getByPlaceholderText(/What, and when/i), { target: { value: "Linguistics lecture" } });
-    fireEvent.change(screen.getByLabelText("anchor duration"), { target: { value: "120" } });
-    fireEvent.click(screen.getByText("Use this anchor"));
+  const at = (h: number, m = 0) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(new Date().setHours(h, m, 0, 0)));
+  };
+  const addAnchor = (name: string, time: string, minutes?: number) => {
+    fireEvent.change(screen.getByLabelText("anchor name"), { target: { value: name } });
+    fireEvent.change(screen.getByLabelText("anchor time"), { target: { value: time } });
+    if (minutes) fireEvent.change(screen.getByLabelText("anchor duration"), { target: { value: String(minutes) } });
+    fireEvent.click(screen.getByText("Add this anchor"));
+  };
+
+  it("in the evening it plans tomorrow, takes several anchors, and asks travel for each", async () => {
+    at(18, 40);
+    render(<PlanPage voice="plain" anchorless="choice" wakeDefault="08:00" sleepDefault="00:00" />);
+    expect(screen.getByText(/build a chain · tomorrow/)).toBeTruthy();
+
+    addAnchor("Linguistics lecture", "10:00", 120);
+    addAnchor("Dentist", "15:30");
+    expect(screen.getByRole("list", { name: "anchors for tomorrow" }).querySelectorAll("li")).toHaveLength(2);
+    fireEvent.click(screen.getByText("Continue with 2 anchors"));
     fireEvent.click(screen.getByText("Washed and dressed."));
     fireEvent.click(screen.getByText("A bit foggy."));
+    expect(screen.getByText("How do you get to Linguistics lecture?")).toBeTruthy();
+    fireEvent.click(screen.getByText(/Same location/));
+    expect(screen.getByText("How do you get to Dentist?")).toBeTruthy();
     fireEvent.click(screen.getByText(/Same location/));
 
     await waitFor(() => expect(generateBodies).toHaveLength(1));
     const body = generateBodies[0];
-    expect(body.manualAnchor.anchor_type).toBe("class");
-    const mins = (+new Date(body.manualAnchor.end_time) - +new Date(body.manualAnchor.start_time)) / 60000;
+    const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+    expect(body.date).toBe(`${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`);
+    expect(body.manualAnchors.map((a: any) => a.title)).toEqual(["Linguistics lecture", "Dentist"]);
+    expect(body.manualAnchors[0].anchor_type).toBe("class");
+    const mins = (+new Date(body.manualAnchors[0].end_time) - +new Date(body.manualAnchors[0].start_time)) / 60000;
     expect(mins).toBe(120);
+    expect(new Date(body.wakeTime).getDate()).toBe(tomorrow.getDate());
+    expect(new Date(body.wakeTime).getHours()).toBe(8);
     // 00:00 sleep rolls over to after wake
     expect(+new Date(body.sleepTime)).toBeGreaterThan(+new Date(body.wakeTime));
-    expect(new Date(body.sleepTime).getHours()).toBe(0);
+    expect(screen.getByText(/it'll be on Today tomorrow/)).toBeTruthy();
 
-    // Adjusting the type and rebuilding sends the new value
-    await screen.findByText(/adjust · day bounds/);
-    fireEvent.click(screen.getByText("Appt"));
+    // Adjusting one anchor's type and rebuilding sends the new value
+    fireEvent.click(screen.getAllByText("Appt")[1]);
     fireEvent.click(screen.getByText("Rebuild the chain"));
     await waitFor(() => expect(generateBodies).toHaveLength(2));
-    expect(generateBodies[1].manualAnchor.anchor_type).toBe("appointment");
+    expect(generateBodies[1].manualAnchors[1].anchor_type).toBe("appointment");
   });
 
+  it("an anchor can be removed, and switching day starts the list over", () => {
+    at(10);
+    render(<PlanPage voice="plain" anchorless="choice" />);
+    expect(screen.getByText(/build a chain · today/)).toBeTruthy();
+    addAnchor("Shift", "14:00");
+    addAnchor("Call mum", "19:00");
+    fireEvent.click(screen.getByRole("button", { name: "remove Shift" }));
+    expect(screen.getByText("Continue with this anchor")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "tomorrow" }));
+    expect(screen.queryByText(/Continue with/)).toBeNull();
+  });
 
   it("anchor-less: a suggestion pre-fills a real anchor for the chain builder", async () => {
+    at(10);
     render(<PlanPage voice="plain" anchorless="choice" />);
-    fireEvent.click(screen.getByText("I don't have one today"));
+    fireEvent.click(screen.getByText("Nothing fixed today"));
     fireEvent.click(screen.getByText("Find an anchor"));
     fireEvent.click(screen.getByText("The next time you eat."));
-    expect((screen.getByPlaceholderText(/What, and when/i) as HTMLInputElement).value).toBe("Eat something");
+    expect((screen.getByLabelText("anchor name") as HTMLInputElement).value).toBe("Eat something");
   });
 
   it("anchor-less: gentle start generates a plan with no anchor and clears manual anchors", async () => {
+    at(10);
     render(<PlanPage voice="plain" anchorless="refuse" />);
-    fireEvent.click(screen.getByText("I don't have one today"));
+    fireEvent.click(screen.getByText("Nothing fixed today"));
     fireEvent.click(screen.getByText("A gentle start, no anchor"));
     await waitFor(() => expect(generateBodies).toHaveLength(1));
-    expect(generateBodies[0].manualAnchor).toBeUndefined();
+    expect(generateBodies[0].manualAnchors).toEqual([]);
     expect(generateBodies[0].replaceManualAnchors).toBe(true);
   });
 
-  it("rejects an anchor time that has already passed", () => {
+  it("today, rejects an anchor time that has already passed", () => {
+    at(15);
     render(<PlanPage voice="plain" anchorless="choice" />);
-    fireEvent.change(screen.getByPlaceholderText(/What, and when/i), { target: { value: "Too late" } });
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(new Date().setHours(15, 0, 0, 0)));
-    fireEvent.change(document.querySelector('input[type="time"]')!, { target: { value: "09:00" } });
-    fireEvent.click(screen.getByText("Use this anchor"));
+    addAnchor("Too late", "09:00");
     expect(screen.getByRole("alert").textContent).toMatch(/already passed/);
-    expect(generateBodies).toHaveLength(0);
-    vi.useRealTimers();
+    expect(screen.queryByText(/Continue with/)).toBeNull();
   });
 });

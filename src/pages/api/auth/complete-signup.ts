@@ -27,14 +27,14 @@ export const POST: APIRoute = async ({ cookies }) => {
 
     if (existingPrefs) {
       console.log(
-        "✅ Existing user with preferences, redirecting to dashboard",
+        "✅ Existing user with preferences, redirecting to today",
       );
       return new Response(
         JSON.stringify({
           success: true,
           isNewUser: false,
           message: "Welcome back!",
-          redirectTo: "/dashboard",
+          redirectTo: "/today",
         }),
         {
           headers: { "Content-Type": "application/json" },

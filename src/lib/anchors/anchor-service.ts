@@ -26,35 +26,25 @@ export class AnchorService {
    * @param supabaseClient - Optional Supabase client for testing
    * @returns Array of anchors for the date
    *
-   * Requirements: 1.1 - Pull today's calendar events
+   * The day's anchors are what the user chose in Plan (manual_anchors, which
+   * include calendar events they picked). Only when they haven't chosen any
+   * for that day do calendar events stand in, so an unpicked event never
+   * sneaks into the chain and a picked one is never doubled.
+   * `calendar: false` means "nothing fixed" — no calendar fallback either.
    */
   async getAnchorsForDate(
     date: Date,
     userId: string,
     supabaseClient?: any,
+    options: { calendar?: boolean } = {},
   ): Promise<Anchor[]> {
     try {
       // Set date range for the entire day
       const startOfDay = new Date(date);
-      startOfDay.setHours(0, 0, 0, 0);
+      startOfDay.setUTCHours(0, 0, 0, 0);
 
       const endOfDay = new Date(date);
-      endOfDay.setHours(23, 59, 59, 999);
-
-      // Fetch calendar events for the day
-      const events = await calendarService.getCalendarEvents(
-        userId,
-        {
-          startDate: startOfDay,
-          endDate: endOfDay,
-        },
-        supabaseClient,
-      );
-
-      // Convert calendar events to anchors
-      const calendarAnchors = events.map((event) =>
-        this.convertEventToAnchor(event),
-      );
+      endOfDay.setUTCHours(23, 59, 59, 999);
 
       // Fetch manual anchors for the day (if table exists in current environment).
       let manualAnchors: Anchor[] = [];
@@ -89,7 +79,26 @@ export class AnchorService {
         }
       }
 
-      const anchors = [...calendarAnchors, ...manualAnchors];
+      if (manualAnchors.length > 0 || options.calendar === false) {
+        return manualAnchors.sort((x, y) => x.start.getTime() - y.start.getTime());
+      }
+
+      // Fetch calendar events for the day
+      const events = await calendarService.getCalendarEvents(
+        userId,
+        {
+          startDate: startOfDay,
+          endDate: endOfDay,
+        },
+        supabaseClient,
+      );
+
+      // Convert calendar events to anchors
+      const calendarAnchors = events.map((event) =>
+        this.convertEventToAnchor(event),
+      );
+
+      const anchors = calendarAnchors;
 
       // Sort by start time
       anchors.sort((a, b) => a.start.getTime() - b.start.getTime());

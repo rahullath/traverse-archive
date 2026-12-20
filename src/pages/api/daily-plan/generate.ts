@@ -72,7 +72,14 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     // Parse dates
     const wakeTime = new Date(body.wakeTime);
     const sleepTimeRaw = new Date(body.sleepTime);
-    const date = body.date ? new Date(body.date) : new Date();
+    // "YYYY-MM-DD" is a calendar day, not an instant: read it as that day in
+    // UTC so a client's timezone offset can't shift it by one.
+    const date =
+      typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date)
+        ? new Date(`${body.date}T00:00:00Z`)
+        : body.date
+          ? new Date(body.date)
+          : new Date();
 
     // Validate dates
     if (isNaN(wakeTime.getTime()) || isNaN(sleepTimeRaw.getTime())) {
@@ -108,7 +115,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
 
     // Normalize date to day boundary for stable per-day uniqueness handling.
-    date.setHours(0, 0, 0, 0);
+    date.setUTCHours(0, 0, 0, 0);
     requestPlanDate = new Date(date);
 
     const parseManualAnchor = (rawValue: unknown) => {
@@ -201,7 +208,17 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       };
     };
 
-    const parsedManualAnchor = parseManualAnchor(body.manualAnchor);
+    // One or more anchors for the day. `manualAnchor` (single) is still accepted.
+    const MAX_ANCHORS_PER_DAY = 12;
+    const rawAnchors: unknown[] = Array.isArray(body.manualAnchors)
+      ? body.manualAnchors
+      : body.manualAnchor
+        ? [body.manualAnchor]
+        : [];
+    const parsedManualAnchors = rawAnchors
+      .slice(0, MAX_ANCHORS_PER_DAY)
+      .map(parseManualAnchor)
+      .filter((a): a is NonNullable<ReturnType<typeof parseManualAnchor>> => a !== null);
 
     // Replace existing plan for the same user/day (idempotent regenerate behavior).
     const existingPlan = await getDailyPlanByDateWithBlocks(
@@ -227,8 +244,8 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       if (clearError && clearError.code !== "42P01") throw clearError;
     }
 
-    // Optional manual anchor insertion (for no-calendar users and custom anchors).
-    if (parsedManualAnchor) {
+    // Manual anchor insertion (for no-calendar users and custom anchors).
+    for (const parsedManualAnchor of parsedManualAnchors) {
       const anchorDate = date.toISOString().split("T")[0];
       const { data: existingManualAnchor, error: manualAnchorReadError } =
         await supabase
@@ -327,6 +344,9 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       wakeTime,
       sleepTime,
       energyState: body.energyState,
+      // Plan sent its list and it was empty: "nothing fixed" means nothing,
+      // not "whatever is on the calendar".
+      useCalendar: !(body.replaceManualAnchors === true && parsedManualAnchors.length === 0),
     };
 
     // Get current location (default to Birmingham city center if not provided)

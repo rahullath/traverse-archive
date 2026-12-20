@@ -169,6 +169,8 @@ export interface PlanInput {
   wakeTime: Date;
   sleepTime: Date;
   energyState: EnergyState;
+  /** false = the user said nothing is fixed: don't fall back to calendar events. */
+  useCalendar?: boolean;
 }
 
 // Database row types (snake_case from database)
