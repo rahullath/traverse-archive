@@ -169,9 +169,13 @@ and components were dead. Removed:
 2. **Token tables.** `src/lib/auth/service.ts` still initialises `user_tokens` on signup (and
    `src/lib/tokens/service.ts` imports a `./types` that doesn't exist). Remove both and drop
    `user_tokens` / `token_transactions` once you've confirmed nothing reads them in production.
-3. **Step tiers and order rules are not editable yet.** Today they come from the chain templates
-   (`is_required`) and the keystone preference. Next step: let Plan mark steps keystone / needed /
-   optional and set "after X".
+3. **Your chain (done).** Plan → "your chain" edits one routine: steps, minutes, tier (keystone /
+   needed / if time), order, and "after the step above" links. It is stored in
+   `user_preferences.preferences.chain_routine` via `GET/PUT /api/chain-routine`
+   (`src/lib/chains/routine.ts` validates it). The chain generator uses it instead of each anchor
+   type's personal steps (each anchor keeps its exit gate) and writes `step_tier` / `step_after` into
+   block metadata, which `inputFromTimeBlocks` honours. On days with no plan, Today runs the routine
+   directly, with ticks kept on the device. Changes take effect from the next plan generation.
 4. **Plan generation still fills the day.** Today ignores the filler now, but `plan-builder.ts`
    (2,000 lines) still creates buffers and recovery blocks. Once Today is trusted, the builder can
    shrink to "anchors + chain steps" and the engine does the rest.

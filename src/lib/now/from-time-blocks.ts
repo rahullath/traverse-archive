@@ -89,18 +89,25 @@ export function inputFromTimeBlocks(
   const steps: Step[] = [];
   const personalByName = new Map<string, Step>();
   const gateIdsByAnchor = new Map<string, string[]>();
+  const blockIdByTemplateId = new Map<string, string>();
+  const pendingAfter = new Map<Step, string[]>();
 
   for (const b of sorted) {
     if (!isStepBlock(b)) continue;
     const role = roleOf(b);
     const done = b.status === 'completed';
     const skipped = b.status === 'skipped';
-    const keystone = b.metadata?.triage?.is_keystone === true || matchesKeystone(b.activityName, options.keystone);
+    const declared = b.metadata?.step_tier;
+    const keystone =
+      declared === 'keystone' ||
+      (!declared && (b.metadata?.triage?.is_keystone === true || matchesKeystone(b.activityName, options.keystone)));
     const tier: Tier = keystone
       ? 'keystone'
-      : role === 'exit-gate' || b.metadata?.role?.required || b.activityType === 'routine'
-        ? 'essential'
-        : 'optional';
+      : declared
+        ? declared
+        : role === 'exit-gate' || b.metadata?.role?.required || b.activityType === 'routine'
+          ? 'essential'
+          : 'optional';
 
     if (role === 'exit-gate') {
       const aId = anchorKey(b);
@@ -120,6 +127,15 @@ export function inputFromTimeBlocks(
     const step: Step = { id: b.id, name: b.activityName, minutes: minutesOf(b), tier, done, skipped };
     personalByName.set(key, step);
     steps.push(step);
+    const templateId = b.metadata?.template_step_id;
+    if (templateId) blockIdByTemplateId.set(templateId, b.id);
+    if (b.metadata?.step_after?.length) pendingAfter.set(step, b.metadata.step_after);
+  }
+
+  // Order rules from the routine ("needs the one above"), resolved to step ids.
+  for (const [step, templateIds] of pendingAfter) {
+    const ids = templateIds.map(t => blockIdByTemplateId.get(t)).filter((id): id is string => !!id);
+    if (ids.length) step.after = ids;
   }
 
   // Leaving comes last: an anchor's exit gate waits for the activation chain.
@@ -127,6 +143,7 @@ export function inputFromTimeBlocks(
   for (const s of steps) {
     if (s.anchorId) s.after = personalIds;
   }
+
 
   return { anchors, steps };
 }

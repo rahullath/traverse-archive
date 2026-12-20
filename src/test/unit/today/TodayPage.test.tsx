@@ -157,4 +157,26 @@ describe("TodayPage — open day", () => {
     expect(await screen.findByText("today · your pick")).toBeTruthy();
     expect(JSON.parse(localStorage.getItem("traverse.today")!).chosen.intentionId).toBe("tidy");
   });
+
+  it("with no plan, runs your own chain and remembers ticks on the device", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url === "/api/chain-routine")
+        return Promise.resolve(new Response(JSON.stringify({
+          is_default: false,
+          routine: [
+            { id: "cat", name: "Feed cat", minutes: 5, tier: "essential" },
+            { id: "shower", name: "Shower", minutes: 15, tier: "keystone" },
+            { id: "skin", name: "Skincare", minutes: 10, tier: "optional", linked: true },
+          ],
+        }), { status: 200 }));
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }));
+    render(<TodayPage voice="plain" />);
+    expect(await screen.findByText("Shower first?")).toBeTruthy();
+    // Skincare waits for the shower.
+    expect(screen.queryByText("Skincare")).toBeNull();
+    fireEvent.click(screen.getAllByText("done")[1]); // shower
+    expect(await screen.findByText("Skincare")).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("traverse.today")!).done).toEqual(["routine:shower"]);
+  });
 });

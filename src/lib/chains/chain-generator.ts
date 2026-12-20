@@ -32,6 +32,7 @@ import {
   type ChainStepOverrides,
 } from "./step-customization";
 import type { LocationTravelProfile } from "../travel/location-travel-profiles";
+import { applyRoutine, type RoutineStep } from "./routine";
 import {
   normalizeLocationLabel,
   selectDepartureSlotForAnchor,
@@ -68,6 +69,8 @@ export interface ChainGeneratorOptions {
   allowNoAnchorFallback?: boolean;
   chainStepOverrides?: ChainStepOverrides;
   chainCustomSteps?: ChainCustomStep[];
+  /** The user's own chain (Plan → your chain). Replaces template personal steps. */
+  chainRoutine?: RoutineStep[] | null;
   locationTravelProfiles?: Map<string, LocationTravelProfile>;
   config: ChainGeneratorConfig;
 }
@@ -251,11 +254,14 @@ export class ChainGenerator {
     // Load chain template for anchor type (with fallback handling)
     // Requirements: Design - Error Handling - Chain Generation Failures
     const baseTemplate = getChainTemplate(anchor.type);
-    const template = applyChainStepOverrides(
-      baseTemplate,
-      options.chainStepOverrides,
-      options.chainCustomSteps || [],
-    );
+    const template =
+      options.chainRoutine && options.chainRoutine.length > 0
+        ? applyRoutine(baseTemplate, options.chainRoutine)
+        : applyChainStepOverrides(
+            baseTemplate,
+            options.chainStepOverrides,
+            options.chainCustomSteps || [],
+          );
     const templateFallbackUsed = !CHAIN_TEMPLATES[anchor.type];
 
     if (templateFallbackUsed) {
@@ -557,6 +563,9 @@ export class ChainGenerator {
         role: templateStep.id === "exit-gate" ? "exit-gate" : "chain-step",
         metadata: {
           template_step_id: templateStep.id,
+          ...(templateStep.tier ? { step_tier: templateStep.tier } : {}),
+          ...(templateStep.after?.length ? { step_after: templateStep.after } : {}),
+          ...(templateStep.tier === "keystone" ? { triage: { is_keystone: true } } : {}),
         },
       };
 

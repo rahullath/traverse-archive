@@ -19,6 +19,9 @@ interface TodayDoc {
   date: string;
   state?: EnergyState;
   chosen?: { intentionId: string; start: string };
+  /** Routine steps marked on a day with no plan. */
+  done?: string[];
+  skipped?: string[];
 }
 
 const INTENTIONS_KEY = 'traverse.intentions';
@@ -92,9 +95,16 @@ function todayDoc(now: Date): TodayDoc {
   return doc && doc.v === 1 && doc.date === date ? doc : { v: 1, date };
 }
 
-export function loadToday(now = new Date()): { state?: EnergyState; chosen?: { intentionId: string; start: Date } } {
+export function loadToday(now = new Date()): {
+  state?: EnergyState;
+  chosen?: { intentionId: string; start: Date };
+  done: string[];
+  skipped: string[];
+} {
   const doc = todayDoc(now);
   return {
+    done: doc.done ?? [],
+    skipped: doc.skipped ?? [],
     state: doc.state,
     chosen: doc.chosen ? { intentionId: doc.chosen.intentionId, start: new Date(doc.chosen.start) } : undefined,
   };
@@ -110,4 +120,11 @@ export function chooseIntention(intentionId: string | null, start: Date | null, 
     ...doc,
     chosen: intentionId && start ? { intentionId, start: start.toISOString() } : undefined,
   });
+}
+
+/** Mark a routine step done or skipped for today (no-plan days only). */
+export function markTodayStep(stepId: string, status: 'done' | 'skipped', now = new Date()) {
+  const doc = todayDoc(now);
+  const key = status === 'done' ? 'done' : 'skipped';
+  write(TODAY_KEY, { ...doc, [key]: [...new Set([...(doc[key] ?? []), stepId])] });
 }

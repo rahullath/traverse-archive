@@ -20,10 +20,14 @@ import {
   loadToday,
   saveTodayState,
   chooseIntention,
+  markTodayStep,
+  stepsFromRoutine,
+  ROUTINE_STEP_PREFIX,
   type EnergyState,
   type Intention,
   type StoredIntention,
 } from '@/lib/now';
+import type { RoutineStep } from '@/lib/chains/routine';
 import { EnergyTap, NowCard, SkipChooser, Offers, IntentionsEditor } from './NowView';
 
 type Mode = 'loading' | 'no-plan' | 'error' | 'declare' | 'timeline' | 'skip' | 'helpful';
@@ -102,6 +106,9 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   const [energy, setEnergy] = useState<EnergyState | undefined>(undefined);
   const [intentions, setIntentions] = useState<Intention[]>([]);
   const [chosen, setChosen] = useState<{ intentionId: string; start: Date } | null>(null);
+  // The user's own chain, used on days with no generated plan.
+  const [routine, setRoutine] = useState<RoutineStep[] | null>(null);
+  const [marks, setMarks] = useState<{ done: string[]; skipped: string[] }>({ done: [], skipped: [] });
 
   const [online, setOnline] = useState(true);
   const [queuedCount, setQueuedCount] = useState(0);
@@ -163,10 +170,19 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
+    if (mode !== 'no-plan' || routine) return;
+    fetch('/api/chain-routine')
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (d && Array.isArray(d.routine)) setRoutine(d.routine); })
+      .catch(() => { /* no chain: the open day still works */ });
+  }, [mode, routine]);
+
+  useEffect(() => {
     setIntentions(loadIntentions());
     const today = loadToday();
     setEnergy(today.state);
     setChosen(today.chosen ?? null);
+    setMarks({ done: today.done, skipped: today.skipped });
   }, []);
 
   const setBlockStatus = (id: string, status: TimeBlock['status']) =>
@@ -204,8 +220,15 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     }
   };
 
-  const handleComplete = (id: string) => handleBlockStatus(id, 'completed');
-  const handleSkip = (id: string) => handleBlockStatus(id, 'skipped');
+  // Routine steps (no-plan days) are marked on the device; plan steps on the server.
+  const markLocal = (id: string, status: 'done' | 'skipped') => {
+    markTodayStep(id, status);
+    setMarks(m => (status === 'done' ? { ...m, done: [...m.done, id] } : { ...m, skipped: [...m.skipped, id] }));
+  };
+  const handleComplete = (id: string) =>
+    id.startsWith(ROUTINE_STEP_PREFIX) ? markLocal(id, 'done') : handleBlockStatus(id, 'completed');
+  const handleSkip = (id: string) =>
+    id.startsWith(ROUTINE_STEP_PREFIX) ? markLocal(id, 'skipped') : handleBlockStatus(id, 'skipped');
 
   const handleTriage = async (triageMode: string, anchorOverride?: TimeBlock | null) => {
     const anchor = anchorOverride ?? data?.triage_state.anchor;
@@ -239,7 +262,9 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   const now = useMemo(() => {
     const blocks = mode === 'no-plan' ? [] : data?.time_blocks;
     if (blocks === undefined) return null;
-    const { anchors, steps } = inputFromTimeBlocks(blocks, { keystone: data?.keystone });
+    const fromPlan = inputFromTimeBlocks(blocks, { keystone: data?.keystone });
+    const anchors = fromPlan.anchors;
+    const steps = mode === 'no-plan' && routine ? stepsFromRoutine(routine, marks) : fromPlan.steps;
     // A chosen intention becomes a soft anchor on an otherwise open day, so
     // the chain has something to point at.
     const hasRealAnchorAhead = anchors.some(a => a.end > clock);
@@ -247,7 +272,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
       anchors.push(anchorFromIntention(chosenIntention, chosen.start, 15));
     }
     return whatNow({ now: clock, state: energy, anchors, steps, intentions });
-  }, [mode, data, clock, energy, intentions, chosen, chosenIntention]);
+  }, [mode, data, clock, energy, intentions, chosen, chosenIntention, routine, marks]);
 
   const onEnergy = (v?: EnergyState) => { setEnergy(v); saveTodayState(v); };
   const onSaveIntention = (i: StoredIntention) => { saveIntention(i); setIntentions(loadIntentions()); };
@@ -265,8 +290,8 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   };
 
   const handleSkipMany = async (ids: string[]) => {
-    setMode('timeline');
-    for (const id of ids) await handleBlockStatus(id, 'skipped');
+    setMode(m => (m === 'skip' && !data ? 'no-plan' : 'timeline'));
+    for (const id of ids) await handleSkip(id);
   };
   const handleNotGoing = async () => {
     const anchor = data ? nextAnchorBlock(data.time_blocks, new Date()) : null;

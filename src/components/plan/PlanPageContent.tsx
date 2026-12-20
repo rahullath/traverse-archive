@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { ChainEditor } from './ChainEditor';
 import { Page, Button, Card, TimingStrip, ErrorFallback, Seg } from '@/components/tv';
 import { suggestAnchorType } from '@/lib/anchors/suggest-type';
 import type { AnchorType } from '@/lib/anchors/types';
@@ -333,6 +334,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
             <span>I don't have one today</span>
             <span className="tv-btn__hint">go to anchor-less</span>
           </button>
+          <ChainEditor />
         </PlanStep>
       )}
 

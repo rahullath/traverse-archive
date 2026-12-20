@@ -2,3 +2,4 @@ export * from './types';
 export { whatNow, availableSteps, computeShortfall, pickOffers, anchorFromIntention, timeOfDay, fmtDuration } from './engine';
 export { inputFromTimeBlocks } from './from-time-blocks';
 export * from './local-store';
+export { stepsFromRoutine, ROUTINE_STEP_PREFIX } from './from-routine';

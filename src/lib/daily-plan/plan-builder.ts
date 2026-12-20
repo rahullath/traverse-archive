@@ -48,6 +48,7 @@ import type {
   ChainCustomStep,
   ChainStepOverrides,
 } from "../chains/step-customization";
+import { parseRoutine, type RoutineStep } from "../chains/routine";
 import { fetchActiveTravelProfiles } from "../travel/location-travel-profiles";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -600,6 +601,28 @@ export class PlanBuilderService {
     return customSteps;
   }
 
+  private async getUserChainRoutine(
+    userId: string,
+  ): Promise<RoutineStep[] | null> {
+    const { data, error } = await this.supabase
+      .from("user_preferences")
+      .select("preferences")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) {
+      console.warn(
+        "[Plan Builder] Failed to load chain routine, using templates:",
+        error.message,
+      );
+      return null;
+    }
+    const preferences =
+      data?.preferences && typeof data.preferences === "object"
+        ? (data.preferences as Record<string, unknown>)
+        : {};
+    return parseRoutine(preferences.chain_routine);
+  }
+
   private async getUserExitGateTemplate(userId: string) {
     const { data, error } = await this.supabase
       .from("user_preferences")
@@ -716,6 +739,7 @@ export class PlanBuilderService {
       input.userId,
     );
     const chainCustomSteps = await this.getUserChainCustomSteps(input.userId);
+    const chainRoutine = await this.getUserChainRoutine(input.userId);
     const locationTravelProfiles = await fetchActiveTravelProfiles(
       this.supabase,
       input.userId,
@@ -731,6 +755,7 @@ export class PlanBuilderService {
       allowNoAnchorFallback: true,
       chainStepOverrides,
       chainCustomSteps,
+      chainRoutine,
       locationTravelProfiles,
       config: {
         currentLocation,

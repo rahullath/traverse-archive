@@ -103,6 +103,12 @@ export interface TimeBlockMetadata {
     [key: string]: unknown;
   };
 
+  // From the user's routine (Plan → your chain)
+  template_step_id?: string;
+  step_tier?: "keystone" | "essential" | "optional";
+  /** template_step_ids this step must follow */
+  step_after?: string[];
+
   // Commitment envelope tracking
   // Requirements: 18.4
   commitment_envelope?: {
