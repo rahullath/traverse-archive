@@ -129,6 +129,13 @@ export function inputFromTimeBlocks(
       continue;
     }
     const step: Step = { id: b.id, name: b.activityName, minutes: minutesOf(b), tier, done, skipped };
+    const why = b.metadata?.step_why;
+    if (why) step.why = why;
+    const small = b.metadata?.step_small;
+    const smallMinutes = b.metadata?.step_small_minutes;
+    if (small && typeof smallMinutes === 'number' && smallMinutes < step.minutes) {
+      step.small = { name: small, minutes: Math.max(1, smallMinutes) };
+    }
     personalByName.set(key, step);
     steps.push(step);
     const templateId = b.metadata?.template_step_id;

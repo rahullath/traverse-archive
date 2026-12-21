@@ -66,7 +66,7 @@ This is the most complex subsystem. The mental model:
   - Travel starts at the real leave time (anchor − travel). Two anchors in the same place with a short gap: stay out (no trip home and back). No recovery blocks are stored.
   - Anchors chosen in Plan are the day's anchors; calendar events only stand in for a day that was never planned.
 
-- **Your chain** (`src/lib/chains/routine.ts`, `/api/chain-routine`, Plan → "your chain"): the user's own steps, tiers (keystone / needed / if time), order and "after" links, stored in `preferences.chain_routine`. Replaces template personal steps; runs Today directly on no-plan days.
+- **Your chain** (`src/lib/chains/routine.ts`, `/api/chain-routine`, Plan → "your chain"): the user's own steps, tiers (keystone / needed / if time), order and "after" links, stored in `preferences.chain_routine`. Replaces template personal steps; runs Today directly on no-plan days. Each step may carry a purpose, a why and a small version. New users build it from hand-written starter cards (`src/lib/chains/starter.ts`, Plan → "Build my chain" / "Suggest a step"): pick what has to be true before leaving, then a keystone. When time is short, Today offers small versions (`withSmall`, device-only for the day) before skipping.
 
 ### Daily Plan API
 

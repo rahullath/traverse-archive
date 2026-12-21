@@ -30,6 +30,8 @@ import {
   UNSTICK_STEPS,
   dayKey,
   markEnded,
+  markSmall,
+  withSmall,
   type Intention,
   type StoredIntention,
   type Suggestion,
@@ -136,6 +138,8 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   // The user's own chain, used on days with no generated plan.
   const [routine, setRoutine] = useState<RoutineStep[] | null>(null);
   const [marks, setMarks] = useState<{ done: string[]; skipped: string[] }>({ done: [], skipped: [] });
+  // Steps the user is doing the small version of today (device only).
+  const [small, setSmall] = useState<string[]>([]);
   const [upAt, setUpAt] = useState<Date | undefined>(undefined);
   const [stuck, setStuck] = useState<{ at: Date; step: number } | null>(null);
   const [place, setPlace] = useState<{ lat: number; lon: number } | null>(null);
@@ -191,6 +195,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     const today = loadToday();
     setChosen(today.chosen ?? null);
     setMarks({ done: today.done, skipped: today.skipped });
+    setSmall(today.small);
     setUpAt(today.upAt);
     setStuck(today.stuck ?? null);
     setPlace(loadPlace());
@@ -367,7 +372,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     if (blocks === undefined) return null;
     const fromPlan = inputFromTimeBlocks(blocks, { keystone: data?.keystone });
     const anchors = fromPlan.anchors;
-    const steps = mode === 'no-plan' && routine ? stepsFromRoutine(routine, marks) : fromPlan.steps;
+    const steps = withSmall(mode === 'no-plan' && routine ? stepsFromRoutine(routine, marks) : fromPlan.steps, small);
     // A chosen intention becomes a soft anchor on an otherwise open day, so
     // the chain has something to point at.
     const hasRealAnchorAhead = anchors.some(a => a.end > clock);
@@ -383,7 +388,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
       now: clock, anchors, steps, intentions,
       wakeAt, dayEnd, upAt, stuck: !!stuck, daylightEnd,
     });
-  }, [mode, data, clock, intentions, chosen, chosenIntention, routine, marks, wakeDefault, sleepDefault, upAt, stuck, place]);
+  }, [mode, data, clock, intentions, chosen, chosenIntention, routine, marks, small, wakeDefault, sleepDefault, upAt, stuck, place]);
 
   const onSaveIntention = (i: StoredIntention) => { saveIntention(i); setIntentions(loadIntentions()); };
   const onRemoveIntention = (id: string) => { removeIntention(id); setIntentions(loadIntentions()); };
@@ -418,8 +423,14 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     setIntentions(loadIntentions());
   };
 
-  const handleSkipMany = async (ids: string[]) => {
+  const onSmall = (ids: string[]) => {
+    if (ids.length === 0) return;
+    markSmall(ids);
+    setSmall(prev => [...new Set([...prev, ...ids])]);
+  };
+  const handleSkipMany = async (ids: string[], smallIds: string[] = []) => {
     setMode(m => (m === 'skip' && !data ? 'no-plan' : 'timeline'));
+    onSmall(smallIds);
     for (const id of ids) await handleSkip(id);
   };
   const handleNotGoing = async () => {
@@ -528,6 +539,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
                 onDone={handleComplete}
                 onSkip={handleSkip}
                 onOpenChooser={() => setMode('skip')}
+                onSmall={id => onSmall([id])}
                 wakeAt={dayEdge(data?.plan_wake_time, wakeDefault, clock)}
                 upAt={upAt}
                 onUp={showUp ? onUp : undefined}

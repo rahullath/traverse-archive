@@ -13,6 +13,10 @@ import { CHAIN_TEMPLATES } from "./templates";
 
 export type RoutineTier = "keystone" | "essential" | "optional";
 
+/** What a step is for. Every step in a chain serves one of these. */
+export type Purpose = "body" | "clean" | "dressed" | "carry" | "head";
+export const PURPOSES: Purpose[] = ["body", "clean", "dressed", "carry", "head"];
+
 export interface RoutineStep {
   id: string;
   name: string;
@@ -20,12 +24,20 @@ export interface RoutineStep {
   tier: RoutineTier;
   /** True when this step must come after the step above it. */
   linked?: boolean;
+  /** What it's for. */
+  purpose?: Purpose;
+  /** Why it's in the chain, in a sentence. */
+  why?: string;
+  /** The smaller version for short or hard days, e.g. "Wash face" for a shower. */
+  small?: string;
+  smallMinutes?: number;
 }
 
 export const ROUTINE_LIMITS = {
   maxSteps: 30,
   maxName: 60,
   maxMinutes: 240,
+  maxWhy: 160,
 } as const;
 
 /** Template steps that belong to the anchor, not to the person. */
@@ -79,7 +91,18 @@ export function parseRoutine(raw: unknown): RoutineStep[] | null {
     while (seen.has(id)) id = `${base}-${n++}`;
     seen.add(id);
 
-    out.push({ id, name, minutes, tier, linked: out.length > 0 && r.linked === true });
+    const step: RoutineStep = { id, name, minutes, tier, linked: out.length > 0 && r.linked === true };
+    if (PURPOSES.includes(r.purpose as Purpose)) step.purpose = r.purpose as Purpose;
+    const why = typeof r.why === "string" ? r.why.trim() : "";
+    if (why) step.why = why.slice(0, ROUTINE_LIMITS.maxWhy);
+    // A small version only counts when it's actually smaller.
+    const small = typeof r.small === "string" ? r.small.trim().slice(0, ROUTINE_LIMITS.maxName) : "";
+    const smallMinutes = typeof r.smallMinutes === "number" ? Math.round(r.smallMinutes) : NaN;
+    if (small && Number.isFinite(smallMinutes) && smallMinutes >= 0 && smallMinutes < minutes) {
+      step.small = small;
+      step.smallMinutes = smallMinutes;
+    }
+    out.push(step);
   }
   return out;
 }
@@ -129,6 +152,8 @@ export function applyRoutine(template: ChainTemplate, routine: RoutineStep[]): C
     can_skip_when_late: s.tier === "optional",
     tier: s.tier,
     after: after.get(s.id),
+    ...(s.why ? { why: s.why } : {}),
+    ...(s.small != null && s.smallMinutes != null ? { small: s.small, small_minutes: s.smallMinutes } : {}),
   }));
   const anchorSteps = template.steps.filter((s) => ANCHOR_STEP_IDS.has(s.id));
   return { ...template, steps: [...personal, ...anchorSteps] };

@@ -99,6 +99,10 @@ export interface TimeBlockMetadata {
   step_tier?: "keystone" | "essential" | "optional";
   /** template_step_ids this step must follow */
   step_after?: string[];
+  step_why?: string;
+  /** The smaller version for short days, and its minutes. */
+  step_small?: string;
+  step_small_minutes?: number;
 
   // Commitment envelope tracking
   // Requirements: 18.4

@@ -21,11 +21,13 @@ if (import.meta.env.PROD) return Astro.redirect('/');
         { id: 'dress', name: 'Get ready', minutes: 10, tier: 'essential' },
         { id: 'eat', name: 'Cook and eat', minutes: 20, tier: 'optional' },
       ];
+      // ?new shows someone with no chain of their own yet.
+      let isDefault = location.search.includes('new');
       const real = window.fetch.bind(window);
       window.fetch = (url, init) => {
         if (String(url) === '/api/chain-routine') {
-          if (init && init.method === 'PUT') routine = JSON.parse(init.body).routine;
-          return Promise.resolve(new Response(JSON.stringify({ routine, is_default: false }), { status: 200 }));
+          if (init && init.method === 'PUT') { routine = JSON.parse(init.body).routine; isDefault = false; }
+          return Promise.resolve(new Response(JSON.stringify({ routine, is_default: isDefault }), { status: 200 }));
         }
         return real(url, init);
       };

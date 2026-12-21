@@ -24,5 +24,9 @@ export function stepsFromRoutine(
     after: after.get(s.id)?.map(id),
     done: done.has(id(s.id)),
     skipped: skipped.has(id(s.id)),
+    ...(s.why ? { why: s.why } : {}),
+    ...(s.small != null && s.smallMinutes != null && s.smallMinutes < s.minutes
+      ? { small: { name: s.small, minutes: Math.max(1, s.smallMinutes) } }
+      : {}),
   }));
 }

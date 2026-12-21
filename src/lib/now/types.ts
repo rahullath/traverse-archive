@@ -30,6 +30,12 @@ export interface Step {
   anchorId?: string;
   done?: boolean;
   skipped?: boolean;
+  /** Why the step is in the chain, in the user's (or the starter card's) words. */
+  why?: string;
+  /** The smaller version for a short or hard day. Always fewer minutes. */
+  small?: { name: string; minutes: number };
+  /** The user chose the small version today: name and minutes are already the small ones. */
+  shrunk?: boolean;
 }
 
 export interface Anchor {
@@ -105,6 +111,9 @@ export interface StepView {
   name: string;
   minutes: number;
   tier: Tier;
+  why?: string;
+  small?: { name: string; minutes: number };
+  shrunk?: boolean;
 }
 
 export interface AnchorView {
@@ -129,6 +138,11 @@ export interface Shortfall {
   suggestedDrops: StepView[];
   /** Essentials: only dropped if the user explicitly unlocks them. */
   locked: StepView[];
+  /**
+   * Steps with a smaller version, most minutes saved first. Doing the small
+   * version keeps the step and the day intact; offered before skipping.
+   */
+  shrinkable: StepView[];
   /** True if dropping every optional step makes it work. */
   fixableWithOptional: boolean;
   /** True if dropping everything except the keystone makes it work. */
