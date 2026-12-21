@@ -431,6 +431,10 @@ export class ChainGenerator {
           template_step_id: templateStep.id,
           ...(templateStep.tier ? { step_tier: templateStep.tier } : {}),
           ...(templateStep.after?.length ? { step_after: templateStep.after } : {}),
+          ...(templateStep.why ? { step_why: templateStep.why } : {}),
+          ...(templateStep.small != null && templateStep.small_minutes != null
+            ? { step_small: templateStep.small, step_small_minutes: templateStep.small_minutes }
+            : {}),
           ...(templateStep.tier === "keystone" ? { triage: { is_keystone: true } } : {}),
         },
       };

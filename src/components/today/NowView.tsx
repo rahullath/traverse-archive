@@ -12,7 +12,9 @@ import { Seg, HelpQuiet } from '@/components/tv';
 
 // ─── Step rows ────────────────────────────────────────────────────────────────
 
-function StepRow({ step, onDone, onSkip }: { step: StepView; onDone: () => void; onSkip: () => void }) {
+const smallSaves = (s: StepView) => (s.small ? s.minutes - s.small.minutes : 0);
+
+function StepRow({ step, onDone, onSkip, onSmall }: { step: StepView; onDone: () => void; onSkip: () => void; onSmall?: () => void }) {
   return (
     <article className={['tv-block', step.tier === 'keystone' ? 'tv-block--keystone' : ''].filter(Boolean).join(' ')}>
       <div className="tv-block__time">{step.minutes}m</div>
@@ -20,11 +22,15 @@ function StepRow({ step, onDone, onSkip }: { step: StepView; onDone: () => void;
       <div className="tv-block__body">
         <div className="tv-block__name">{step.name}</div>
         <div className="tv-block__meta">
-          {step.tier === 'keystone' ? 'keystone' : step.tier === 'optional' ? 'if there’s time' : 'chain'}
+          {step.shrunk ? 'small version · still counts' : step.tier === 'keystone' ? 'keystone' : step.tier === 'optional' ? 'if there’s time' : 'chain'}
         </div>
+        {step.why && !step.shrunk && <div className="tv-ui-s tv-now-small">{step.why}</div>}
       </div>
       <div className="tv-now-rowactions">
         <button className="tv-close" onClick={onDone}>done</button>
+        {step.small && onSmall && (
+          <button className="tv-close" onClick={onSmall} aria-label={`smaller: ${step.small.name}`} title={step.small.name}>smaller</button>
+        )}
         <button className="tv-close" onClick={onSkip}>skip</button>
       </div>
     </article>
@@ -39,6 +45,7 @@ export function NowCard({
   onDone,
   onSkip,
   onOpenChooser,
+  onSmall,
   wakeAt,
   upAt,
   onUp,
@@ -47,6 +54,8 @@ export function NowCard({
   timeFormat: TimeFormat;
   onDone: (id: string) => void;
   onSkip: (id: string) => void;
+  /** Do the small version of a step today. */
+  onSmall?: (id: string) => void;
   onOpenChooser: () => void;
   wakeAt?: Date;
   upAt?: Date;
@@ -89,7 +98,12 @@ export function NowCard({
       prose = (
         <>
           The chain needs <strong>{shortfall.minutesShort} min</strong> more than there is. Time physics, not you.{' '}
-          <button className="tv-inline-link" onClick={onOpenChooser}>Choose what to skip →</button>
+          {shortfall.shrinkable.length > 0 && (
+            <>Small versions save up to {shortfall.shrinkable.reduce((t, s) => t + smallSaves(s), 0)} min.{' '}</>
+          )}
+          <button className="tv-inline-link" onClick={onOpenChooser}>
+            {shortfall.shrinkable.length > 0 ? 'Choose what to shrink or skip →' : 'Choose what to skip →'}
+          </button>
         </>
       );
     } else if (slack > 20) {
@@ -136,7 +150,8 @@ export function NowCard({
         <div className="tv-now-steps">
           <div className="tv-label" style={{ paddingBottom: 4 }}>next</div>
           {result.next.map(s => (
-            <StepRow key={s.id} step={s} onDone={() => onDone(s.id)} onSkip={() => onSkip(s.id)} />
+            <StepRow key={s.id} step={s} onDone={() => onDone(s.id)} onSkip={() => onSkip(s.id)}
+              onSmall={onSmall ? () => onSmall(s.id) : undefined} />
           ))}
           {result.prep.length > result.next.length && (
             <p className="tv-ui-s" style={{ margin: '6px 0 0' }}>
@@ -172,18 +187,51 @@ export function SkipChooser({
 }: {
   result: NowResult;
   timeFormat: TimeFormat;
-  onSkip: (ids: string[]) => void;
+  /** Steps to skip, and steps to do the small version of. */
+  onSkip: (ids: string[], smallIds?: string[]) => void;
   onNotGoing: () => void;
   onRebuild: () => void;
   onClose: () => void;
 }) {
   const shortfall = result.shortfall;
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(shortfall?.suggestedDrops.map(s => s.id) ?? []));
+  const shrinkable = shortfall?.shrinkable ?? result.prep.filter(s => smallSaves(s) > 0);
+  // Small versions first: they keep the step. Skips are only pre-ticked for
+  // whatever the small versions can't cover.
+  const [initialSmall, initialSkip] = useMemo(() => {
+    const short = shortfall?.minutesShort ?? 0;
+    const small = new Set<string>();
+    let covered = 0;
+    for (const s of [...shrinkable].sort((a, b) => smallSaves(b) - smallSaves(a))) {
+      if (covered >= short) break;
+      small.add(s.id);
+      covered += smallSaves(s);
+    }
+    const skip = new Set<string>();
+    for (const s of shortfall?.suggestedDrops ?? []) {
+      if (covered >= short) break;
+      if (small.has(s.id)) continue;
+      skip.add(s.id);
+      covered += s.minutes;
+    }
+    return [small, skip];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [shrinking, setShrinking] = useState<Set<string>>(initialSmall);
+  const [picked, setPicked] = useState<Set<string>>(initialSkip);
   const optional = result.prep.filter(s => s.tier === 'optional');
   const necessary = result.prep.filter(s => s.tier !== 'optional');
   const skipping = result.prep.filter(s => picked.has(s.id)).reduce((t, s) => t + s.minutes, 0);
+  const saving = shrinkable.filter(s => shrinking.has(s.id) && !picked.has(s.id)).reduce((t, s) => t + smallSaves(s), 0);
   const short = shortfall?.minutesShort ?? 0;
-  const stillShort = Math.max(0, short - skipping);
+  const stillShort = Math.max(0, short - skipping - saving);
+  const smallIds = [...shrinking].filter(id => !picked.has(id));
+  const toggleSmall = (id: string) =>
+    setShrinking(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const toggle = (id: string) =>
     setPicked(prev => {
@@ -215,8 +263,28 @@ export function SkipChooser({
         </div>
         <button className="tv-close" onClick={onClose}>back</button>
       </div>
-      <h2 className="tv-prompt__title">What’s okay to skip today?</h2>
-      <p className="tv-prompt__caption">Nothing goes unless you tick it. Suggestions are only suggestions.</p>
+      <h2 className="tv-prompt__title">{shrinkable.length ? 'What can be smaller, or go, today?' : 'What’s okay to skip today?'}</h2>
+      <p className="tv-prompt__caption">Nothing changes unless you tick it. Suggestions are only suggestions.</p>
+
+      {shrinkable.length > 0 && (
+        <section className="tv-actions">
+          <div className="tv-label">small version · the step still counts</div>
+          {shrinkable.map(s => (
+            <button
+              key={s.id}
+              className={`tv-btn tv-btn--quiet tv-now-pick${shrinking.has(s.id) ? ' tv-now-pick--on' : ''}`}
+              aria-pressed={shrinking.has(s.id)}
+              onClick={() => toggleSmall(s.id)}
+            >
+              <span>
+                <span className="tv-now-pick__box" aria-hidden="true">{shrinking.has(s.id) ? '✓' : ''}</span>
+                {s.small!.name}
+              </span>
+              <span className="tv-btn__hint">for {s.name.toLowerCase()} · saves {smallSaves(s)}m</span>
+            </button>
+          ))}
+        </section>
+      )}
 
       {optional.length > 0 && (
         <section className="tv-actions">
@@ -232,18 +300,24 @@ export function SkipChooser({
       )}
 
       <p className="tv-ui-s" style={{ margin: 0 }}>
-        skipping {skipping} min
+        {saving > 0 ? `saving ${saving} min with small versions · ` : ''}skipping {skipping} min
         {shortfall ? (stillShort > 0 ? ` · still ${stillShort} min short` : ' · that’s enough') : ''}
       </p>
 
       <div className="tv-actions">
         <button
           className="tv-btn tv-btn--primary"
-          disabled={picked.size === 0}
-          onClick={() => onSkip(result.prep.filter(s => picked.has(s.id)).map(s => s.id))}
+          disabled={picked.size === 0 && smallIds.length === 0}
+          onClick={() => onSkip(result.prep.filter(s => picked.has(s.id)).map(s => s.id), smallIds)}
         >
-          <span>Skip {picked.size === 1 ? 'this' : 'these'}</span>
-          <span className="tv-btn__hint">{picked.size}</span>
+          <span>
+            {picked.size === 0
+              ? `Do the small version${smallIds.length === 1 ? '' : 's'}`
+              : smallIds.length === 0
+                ? `Skip ${picked.size === 1 ? 'this' : 'these'}`
+                : `Shrink ${smallIds.length}, skip ${picked.size}`}
+          </span>
+          <span className="tv-btn__hint">{picked.size + smallIds.length}</span>
         </button>
         {shortfall && (
           <>

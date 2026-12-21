@@ -37,9 +37,33 @@ const MAX_OFFERS = 2;
 
 const minutesBetween = (from: Date, to: Date) => (to.getTime() - from.getTime()) / MIN;
 const addMinutes = (d: Date, m: number) => new Date(d.getTime() + m * MIN);
-const view = (s: Step): StepView => ({ id: s.id, name: s.name, minutes: s.minutes, tier: s.tier });
+const view = (s: Step): StepView => ({
+  id: s.id,
+  name: s.name,
+  minutes: s.minutes,
+  tier: s.tier,
+  ...(s.why ? { why: s.why } : {}),
+  ...(s.small && !s.shrunk ? { small: s.small } : {}),
+  ...(s.shrunk ? { shrunk: true } : {}),
+});
+const saves = (s: Step) => (s.small && !s.shrunk ? s.minutes - s.small.minutes : 0);
 const isOpen = (s: Step) => !s.done && !s.skipped;
 const sum = (steps: Step[]) => steps.reduce((t, s) => t + s.minutes, 0);
+
+/**
+ * Swap in the small version of the steps the user chose to shrink today.
+ * The step stays in the chain (and counts as done when done); it just takes
+ * the small version's name and minutes.
+ */
+export function withSmall(steps: Step[], ids: Iterable<string>): Step[] {
+  const pick = new Set(ids);
+  if (pick.size === 0) return steps;
+  return steps.map(s =>
+    pick.has(s.id) && s.small && !s.shrunk
+      ? { ...s, name: s.small.name, minutes: s.small.minutes, shrunk: true }
+      : s,
+  );
+}
 
 export function timeOfDay(d: Date): TimeOfDay {
   const h = d.getHours();
@@ -97,10 +121,13 @@ export function computeShortfall(now: Date, prep: Step[], latestLeave: Date): Sh
     covered += s.minutes;
   }
 
+  const shrinkable = prep.filter(s => saves(s) > 0).sort((a, b) => saves(b) - saves(a));
+
   return {
     minutesShort: short,
     suggestedDrops,
     locked: essential.map(view),
+    shrinkable: shrinkable.map(view),
     fixableWithOptional: sum(optional) >= short,
     fixableAtAll: sum(optional) + sum(essential) >= short,
   };

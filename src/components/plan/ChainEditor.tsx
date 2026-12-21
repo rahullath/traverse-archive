@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Seg } from '@/components/tv';
 import type { RoutineStep, RoutineTier } from '@/lib/chains/routine';
 import { ROUTINE_LIMITS, routineMinutes } from '@/lib/chains/routine';
+import { ChainBuilder } from './ChainBuilder';
 
 const TIER_OPTIONS = [
   { value: 'keystone', label: 'keystone' },
@@ -55,6 +56,8 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
   const [isDefault, setIsDefault] = useState(false);
   const [status, setStatus] = useState<Status>('loading');
   const [moved, setMoved] = useState<{ id: string; n: number } | null>(null);
+  const [open, setOpen] = useState(startOpen);
+  const [building, setBuilding] = useState<'build' | 'add' | null>(null);
 
   const latest = useRef<RoutineStep[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,6 +72,8 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
         latest.current = loaded;
         setSteps(loaded);
         setIsDefault(!!d.is_default);
+        // No chain of their own yet: open, so building one is the first thing seen.
+        if (d.is_default) setOpen(true);
         setStatus('idle');
       })
       .catch(() => setStatus('load-error'));
@@ -132,6 +137,17 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
 
   const remove = (i: number) => change(steps.filter((_, j) => j !== i));
   const add = () => change([...steps, { id: makeId(), name: '', minutes: 5, tier: 'essential' }]);
+  const fromBuilder = (picked: RoutineStep[]) => {
+    setBuilding(null);
+    if (picked.length === 0) return;
+    // A built chain replaces the default list; suggested steps join the end.
+    change(building === 'build' ? picked : [...steps, ...picked].slice(0, ROUTINE_LIMITS.maxSteps));
+  };
+  const setSmall = (i: number, small: string) => {
+    const s = steps[i];
+    if (!small) return update(i, { small: undefined, smallMinutes: undefined });
+    update(i, { small, smallMinutes: s.smallMinutes ?? Math.max(0, Math.min(s.minutes - 1, Math.round(s.minutes / 4))) });
+  };
 
   const total = routineMinutes(steps);
   const keystone = steps.find(s => s.tier === 'keystone');
@@ -145,13 +161,16 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
     : 'saved';
 
   return (
-    <details className="tv-now-day tv-chain" open={startOpen || undefined}>
+    <details className="tv-now-day tv-chain" open={open || undefined} onToggle={e => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="tv-label">
-        your chain · {steps.length} steps · ~{total} min{keystone ? ` · keystone: ${keystone.name.toLowerCase()}` : ''}
+        {isDefault && status === 'idle'
+          ? 'your chain · not set up yet'
+          : `your chain · ${steps.length} steps · ~${total} min${keystone ? ` · keystone: ${keystone.name.toLowerCase()}` : ''}`}
       </summary>
       <p className="tv-prompt__caption" style={{ margin: '8px 0 12px' }}>
         The usual order. Steps linked <span className="tv-mono">↳</span> always come after the one above; everything
-        else can be flipped on the day. When time is short, only “if time” steps are ever suggested for skipping.
+        else can be flipped on the day. When time is short, Today offers the small versions first, and only “if time”
+        steps are ever suggested for skipping.
       </p>
 
       {status === 'loading' && <p className="tv-ui-s">loading…</p>}
@@ -159,7 +178,23 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
         <p className="tv-field-error" role="alert">Couldn't load your chain. The defaults still work.</p>
       )}
 
-      {status !== 'loading' && status !== 'load-error' && (
+      {building && (
+        <ChainBuilder mode={building} existing={steps} onDone={fromBuilder} onCancel={() => setBuilding(null)} />
+      )}
+
+      {!building && isDefault && status === 'idle' && (
+        <div className="tv-actions tv-starter__intro">
+          <p className="tv-prompt__caption" style={{ margin: 0 }}>
+            Your chain is the steps that get you from bed to out the door. Below is a generic one. Building your own
+            takes a couple of minutes: pick what has to be true before you leave, and why.
+          </p>
+          <button type="button" className="tv-btn tv-btn--primary" onClick={() => setBuilding('build')}>
+            <span>Build my chain</span><span className="tv-btn__hint">3 steps</span>
+          </button>
+        </div>
+      )}
+
+      {!building && status !== 'loading' && status !== 'load-error' && (
         <>
           <ol className="tv-chain__list">
             {steps.map((s, i) => (
@@ -185,6 +220,28 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
                   <span className="tv-ui-s">m</span>
                   <button type="button" className="tv-close tv-chain__tap" aria-label={`remove ${s.name || 'step'}`} onClick={() => remove(i)}>×</button>
                 </div>
+                {s.why && <p className="tv-ui-s tv-chain__why">{s.why}</p>}
+                <div className="tv-chain__line tv-chain__line--small">
+                  <span className="tv-ui-s">small</span>
+                  <input
+                    className="tv-field__input tv-chain__smallname"
+                    aria-label={`smaller version of ${s.name || 'step'}`}
+                    value={s.small ?? ''}
+                    maxLength={ROUTINE_LIMITS.maxName}
+                    placeholder="smaller version for bad days"
+                    onChange={e => setSmall(i, e.target.value)}
+                  />
+                  {s.small != null && (
+                    <>
+                      <MinutesInput value={s.smallMinutes ?? 0} label={`minutes for the smaller version of ${s.name || 'step'}`}
+                        onChange={n => update(i, { smallMinutes: n })} />
+                      <span className="tv-ui-s">m</span>
+                    </>
+                  )}
+                </div>
+                {s.small != null && (s.smallMinutes ?? 0) >= s.minutes && (
+                  <p className="tv-field-error tv-chain__why">Needs fewer minutes than the step, or it won’t be offered.</p>
+                )}
                 <div className="tv-chain__line tv-chain__line--meta">
                   <Seg value={s.tier} options={TIER_OPTIONS} onChange={v => setTier(i, v as RoutineTier)} />
                   {i > 0 && (
@@ -206,6 +263,11 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
             {steps.length < ROUTINE_LIMITS.maxSteps && (
               <button type="button" className="tv-btn tv-btn--ghost" onClick={add}>
                 <span>Add a step</span><span className="tv-btn__hint">+</span>
+              </button>
+            )}
+            {steps.length < ROUTINE_LIMITS.maxSteps && (
+              <button type="button" className="tv-btn tv-btn--quiet" onClick={() => setBuilding('add')}>
+                <span>Suggest a step</span><span className="tv-btn__hint">with why</span>
               </button>
             )}
             <p className="tv-ui-s tv-chain__status" aria-live="polite">

@@ -22,6 +22,8 @@ interface TodayDoc {
   /** Routine steps marked on a day with no plan. */
   done?: string[];
   skipped?: string[];
+  /** Steps the user is doing the small version of today. */
+  small?: string[];
   /** When the user tapped "I'm up". */
   upAt?: string;
   /** "Can't get going": when it was tapped and how far through the unstick steps. */
@@ -107,6 +109,7 @@ export function loadToday(now = new Date()): {
   chosen?: { intentionId: string; start: Date };
   done: string[];
   skipped: string[];
+  small: string[];
   upAt?: Date;
   stuck?: { at: Date; step: number };
   ended: boolean;
@@ -115,6 +118,7 @@ export function loadToday(now = new Date()): {
   return {
     done: doc.done ?? [],
     skipped: doc.skipped ?? [],
+    small: doc.small ?? [],
     upAt: doc.upAt ? new Date(doc.upAt) : undefined,
     ended: doc.ended === true,
     stuck: doc.stuck ? { at: new Date(doc.stuck.at), step: doc.stuck.step } : undefined,
@@ -140,6 +144,12 @@ export function markTodayStep(stepId: string, status: 'done' | 'skipped', now = 
   const doc = todayDoc(now);
   const key = status === 'done' ? 'done' : 'skipped';
   write(TODAY_KEY, { ...doc, [key]: [...new Set([...(doc[key] ?? []), stepId])] });
+}
+
+/** Do the small version of these steps today (device only, gone tomorrow). */
+export function markSmall(stepIds: string[], now = new Date()) {
+  const doc = todayDoc(now);
+  write(TODAY_KEY, { ...doc, small: [...new Set([...(doc.small ?? []), ...stepIds])] });
 }
 
 export function markUp(at: Date | null, now = new Date()) {

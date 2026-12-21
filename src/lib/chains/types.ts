@@ -17,6 +17,11 @@ export interface ChainStep {
   tier?: "keystone" | "essential" | "optional";
   /** From the user's routine: template step ids this step must follow. */
   after?: string[];
+  /** From the user's routine: why the step is there. */
+  why?: string;
+  /** From the user's routine: the smaller version for short days. */
+  small?: string;
+  small_minutes?: number;
 }
 
 /**
