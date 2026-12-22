@@ -34,6 +34,8 @@ interface TodayDoc {
   chain?: 'done' | 'some';
   /** Today's space/body check. */
   reset?: ResetAnswer;
+  /** Basics done today: suggestion id → when. */
+  basics?: Record<string, string>;
 }
 
 const INTENTIONS_KEY = 'traverse.intentions';
@@ -116,6 +118,7 @@ export function loadToday(now = new Date()): {
   small: string[];
   chain?: 'done' | 'some';
   reset?: ResetAnswer;
+  basicsDone: Record<string, Date>;
   upAt?: Date;
   stuck?: { at: Date; step: number };
   ended: boolean;
@@ -127,6 +130,7 @@ export function loadToday(now = new Date()): {
     small: doc.small ?? [],
     chain: doc.chain,
     reset: doc.reset,
+    basicsDone: Object.fromEntries(Object.entries(doc.basics ?? {}).map(([k, v]) => [k, new Date(v)])),
     upAt: doc.upAt ? new Date(doc.upAt) : undefined,
     ended: doc.ended === true,
     stuck: doc.stuck ? { at: new Date(doc.stuck.at), step: doc.stuck.step } : undefined,
@@ -162,6 +166,12 @@ export function markSmall(stepIds: string[], now = new Date()) {
 
 export function saveChainAnswer(answer: 'done' | 'some', now = new Date()) {
   write(TODAY_KEY, { ...todayDoc(now), chain: answer });
+}
+
+/** A basic (eat, step outside…) is done: not offered again for a while. */
+export function markBasic(id: string, at = new Date(), now = at) {
+  const doc = todayDoc(now);
+  write(TODAY_KEY, { ...doc, basics: { ...(doc.basics ?? {}), [id]: at.toISOString() } });
 }
 
 export function saveReset(answer: ResetAnswer, now = new Date()) {

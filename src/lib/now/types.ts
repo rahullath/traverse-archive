@@ -99,6 +99,11 @@ export interface NowInput {
    * not asked yet. Answers only change what's suggested in free time.
    */
   reset?: ResetAnswer;
+  /**
+   * Basics (eat, step outside, a reset…) the user said they did today, and
+   * when. Eating comes back at the next meal; a one-off reset doesn't.
+   */
+  basicsDone?: Record<string, Date>;
 }
 
 /** How the room and the person feel, in the user's own judgement. */

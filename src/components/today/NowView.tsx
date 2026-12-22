@@ -5,7 +5,7 @@
 
 import React, { useMemo, useState } from 'react';
 import type { Intention, NowResult, ResetAnswer, StepView, StoredIntention, Suggestion } from '@/lib/now';
-import { fmtDuration, UNSTICK_STEPS, inputFromTimeBlocks } from '@/lib/now';
+import { fmtDuration, UNSTICK_STEPS, inputFromTimeBlocks, fmtHours, type Tonight } from '@/lib/now';
 import type { TimeBlock } from '@/types/daily-plan';
 import { formatTime, type TimeFormat } from '@/lib/copy/time';
 import { Seg, HelpQuiet } from '@/components/tv';
@@ -386,9 +386,12 @@ export function NextThing({
   onDoneChosen,
   onClearChosen,
   onReset,
+  onDoneBasic,
 }: {
   /** Answer today's space/body check (asked here when the engine wants it). */
   onReset?: (a: ResetAnswer) => void;
+  /** A basic (eat, step outside…) is done: it rests until it's useful again. */
+  onDoneBasic?: (id: string) => void;
   result: NowResult;
   chosen: Intention | null;
   stuck: boolean;
@@ -424,6 +427,9 @@ export function NextThing({
           <strong>{going.firstStep}</strong> Put the phone down. traverse will be here when you’re back.
         </p>
         <div className="tv-now-inline">
+          {onDoneBasic && (
+            <button className="tv-close" onClick={() => { onDoneBasic(going.id); setGoing(null); setIndex(0); }}>done</button>
+          )}
           <button className="tv-close" onClick={() => setGoing(null)}>back</button>
         </div>
       </section>
@@ -463,6 +469,11 @@ export function NextThing({
           </button>
         )}
       </div>
+      {!current.intentionId && onDoneBasic && (
+        <button className="tv-close" style={{ alignSelf: 'flex-start' }} onClick={() => { onDoneBasic(current.id); setIndex(0); }}>
+          already did it
+        </button>
+      )}
       <p className="tv-ui-s" style={{ margin: 0 }}>
         or nothing. free time is allowed to stay free.
         {canAddDaylight && (
@@ -697,6 +708,59 @@ export function IntentionsEditor({
 //
 // A plan made for tomorrow is visible tonight: when the chain starts and what
 // is fixed. Nothing to do about it now.
+
+// ─── Tonight ──────────────────────────────────────────────────────────────────
+//
+// When to sleep, always looking forward from now. Before the time it says
+// what that time gives you; after it, what's still possible. Never late,
+// never missed.
+
+export function TonightCard({ night, timeFormat }: { night: Tonight; timeFormat: TimeFormat }) {
+  const t = (d: Date) => formatTime(d, timeFormat);
+  const wake = <strong>{t(night.wakeBy)}</strong>;
+  let line: React.ReactNode;
+  let small: React.ReactNode = null;
+  switch (night.phase) {
+    case 'later':
+      line = <>Up by {wake}. Asleep around <strong>{t(night.bedtime)}</strong> gives you {fmtHours(night.hours)}.</>;
+      small = <>Winding down from about {t(night.windDownAt)} makes it easier. Only if you want to.</>;
+      break;
+    case 'wind-down':
+      line = <>A good time to start winding down. Asleep around <strong>{t(night.bedtime)}</strong> gives you {fmtHours(night.hours)} before {wake}.</>;
+      small = <>First: phone on charge, lights low.</>;
+      break;
+    case 'still-enough':
+      line = <>Asleep in the next half hour still gives you {fmtHours(night.hoursIfNow)} before {wake}.</>;
+      small = <>First: phone on charge, lights low.</>;
+      break;
+    case 'short':
+      line = <>Asleep soon still gives you {fmtHours(night.hoursIfNow)} before {wake}.</>;
+      small = <>Tomorrow, the small versions are there if you need them.</>;
+      break;
+    default:
+      line = <>Any sleep helps. Up by {wake}.</>;
+      small = <>Tomorrow, take the small versions and go easy.</>;
+  }
+  return (
+    <section className="tv-card" aria-label="tonight">
+      <div className="tv-label">tonight</div>
+      <p className="tv-prose" style={{ margin: 0 }}>{line}</p>
+      {small && <p className="tv-ui-s" style={{ margin: '6px 0 0' }}>{small}</p>}
+    </section>
+  );
+}
+
+/** When tomorrow's plan needs you up: its chain start, else an hour before leaving. */
+export function wakeByFor(blocks: TimeBlock[]): Date | null {
+  const chain = blocks
+    .filter(b => b.metadata?.role?.type !== 'anchor' && b.activityType !== 'travel' && b.metadata?.role?.type !== 'recovery')
+    .map(b => new Date(b.startTime));
+  if (chain.length) return new Date(Math.min(...chain.map(d => d.getTime())));
+  const { anchors } = inputFromTimeBlocks(blocks);
+  if (!anchors.length) return null;
+  const a = anchors[0];
+  return new Date(a.start.getTime() - (a.travelMinutes + 60) * 60_000);
+}
 
 export function TomorrowCard({ blocks, timeFormat }: { blocks: TimeBlock[]; timeFormat: TimeFormat }) {
   const t = (d: Date) => formatTime(d, timeFormat);

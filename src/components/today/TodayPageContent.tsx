@@ -34,13 +34,16 @@ import {
   withSmall,
   saveChainAnswer,
   saveReset,
+  markBasic,
+  tonight,
+  sleepHours,
   type ResetAnswer,
   type Intention,
   type StoredIntention,
   type Suggestion,
 } from '@/lib/now';
 import type { RoutineStep } from '@/lib/chains/routine';
-import { NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard } from './NowView';
+import { NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard, TonightCard, wakeByFor } from './NowView';
 
 type Mode = 'loading' | 'no-plan' | 'error' | 'declare' | 'timeline' | 'skip' | 'helpful';
 
@@ -146,6 +149,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   // "You've been up a while" and the space/body check, answered for today.
   const [chainAnswer, setChainAnswer] = useState<'done' | 'some' | undefined>(undefined);
   const [reset, setReset] = useState<ResetAnswer | undefined>(undefined);
+  const [basicsDone, setBasicsDone] = useState<Record<string, Date>>({});
   const [upAt, setUpAt] = useState<Date | undefined>(undefined);
   const [stuck, setStuck] = useState<{ at: Date; step: number } | null>(null);
   const [place, setPlace] = useState<{ lat: number; lon: number } | null>(null);
@@ -204,6 +208,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     setSmall(today.small);
     setChainAnswer(today.chain);
     setReset(today.reset);
+    setBasicsDone(today.basicsDone);
     setUpAt(today.upAt);
     setStuck(today.stuck ?? null);
     setPlace(loadPlace());
@@ -296,6 +301,30 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
       .then((d: MirrorData | null) => setTomorrow(d && Array.isArray(d.time_blocks) ? d.time_blocks : null))
       .catch(() => setTomorrow(null));
   }, [evening, ended, tomorrow]);
+
+  // Tonight: when to sleep, from when the next day needs you up. Shown from
+  // the evening (or after midnight) once bedtime is within six hours.
+  const night = useMemo(() => {
+    const afterMidnight = clock.getHours() < 5;
+    if (!(evening || afterMidnight || ended)) return null;
+    let wakeBy: Date | null | undefined = null;
+    if (afterMidnight) {
+      // "Tomorrow" is already today.
+      wakeBy = wakeByFor((data?.time_blocks ?? []).filter(b => b && new Date(b.startTime) > clock));
+      if (!wakeBy) wakeBy = todayAt(wakeDefault, clock);
+    } else {
+      if (tomorrow === undefined) return null; // still asking
+      wakeBy = tomorrow ? wakeByFor(tomorrow) : null;
+      if (!wakeBy) {
+        const t = todayAt(wakeDefault, clock);
+        wakeBy = t ? new Date(t.getTime() + 24 * 60 * 60_000) : null;
+      }
+    }
+    if (!wakeBy) return null;
+    const n = tonight(clock, wakeBy, sleepHours(sleepDefault, wakeDefault));
+    if (!n || clock.getTime() < n.bedtime.getTime() - 6 * 60 * 60_000) return null;
+    return n;
+  }, [clock, evening, ended, tomorrow, data, wakeDefault, sleepDefault]);
 
   const setBlockStatus = (id: string, status: TimeBlock['status']) =>
     setData(prev => prev
@@ -398,9 +427,9 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     return whatNow({
       now: clock, anchors, steps, intentions,
       wakeAt, dayEnd, upAt, stuck: !!stuck, daylightEnd,
-      chainAnswered: chainAnswer === 'some', reset,
+      chainAnswered: chainAnswer === 'some', reset, basicsDone,
     });
-  }, [mode, data, clock, intentions, chosen, chosenIntention, routine, marks, small, chainAnswer, reset, wakeDefault, sleepDefault, upAt, stuck, place]);
+  }, [mode, data, clock, intentions, chosen, chosenIntention, routine, marks, small, chainAnswer, reset, basicsDone, wakeDefault, sleepDefault, upAt, stuck, place]);
 
   const onSaveIntention = (i: StoredIntention) => { saveIntention(i); setIntentions(loadIntentions()); };
   const onRemoveIntention = (id: string) => { removeIntention(id); setIntentions(loadIntentions()); };
@@ -418,6 +447,11 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     setChainAnswer(a);
   };
   const onReset = (a: ResetAnswer) => { saveReset(a); setReset(a); };
+  const onDoneBasic = (id: string) => {
+    const at = new Date();
+    markBasic(id, at);
+    setBasicsDone(b => ({ ...b, [id]: at }));
+  };
   const setStuckStep = (next: { at: Date; step: number } | null) => { saveStuck(next); setStuck(next); };
   const onStuck = () => setStuckStep({ at: new Date(), step: 0 });
   const onDoing = (sg: Suggestion) => {
@@ -511,6 +545,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
             <h1 className="tv-display">That’s the day.</h1>
             <p className="tv-prose" style={{ margin: 0 }}>Nothing else is asked of you today.</p>
           </section>
+          {night && <TonightCard night={night} timeFormat={timeFormat} />}
           {tomorrow && <TomorrowCard blocks={tomorrow} timeFormat={timeFormat} />}
           {tomorrow === null && (
             <div className="tv-actions">
@@ -569,6 +604,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
           <NextThing
             result={now}
             onReset={onReset}
+            onDoneBasic={onDoneBasic}
             chosen={chosenIntention}
             stuck={!!stuck}
             canAddDaylight={!place && typeof navigator !== 'undefined' && 'geolocation' in navigator}
@@ -599,6 +635,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         </>
       )}
 
+      {!ended && night && showNow && !stuck && <TonightCard night={night} timeFormat={timeFormat} />}
       {!ended && evening && tomorrow && showNow && !stuck && <TomorrowCard blocks={tomorrow} timeFormat={timeFormat} />}
 
       {!ended && mode === 'no-plan' && (
