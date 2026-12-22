@@ -32,6 +32,9 @@ import {
   markEnded,
   markSmall,
   withSmall,
+  saveChainAnswer,
+  saveReset,
+  type ResetAnswer,
   type Intention,
   type StoredIntention,
   type Suggestion,
@@ -140,6 +143,9 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   const [marks, setMarks] = useState<{ done: string[]; skipped: string[] }>({ done: [], skipped: [] });
   // Steps the user is doing the small version of today (device only).
   const [small, setSmall] = useState<string[]>([]);
+  // "You've been up a while" and the space/body check, answered for today.
+  const [chainAnswer, setChainAnswer] = useState<'done' | 'some' | undefined>(undefined);
+  const [reset, setReset] = useState<ResetAnswer | undefined>(undefined);
   const [upAt, setUpAt] = useState<Date | undefined>(undefined);
   const [stuck, setStuck] = useState<{ at: Date; step: number } | null>(null);
   const [place, setPlace] = useState<{ lat: number; lon: number } | null>(null);
@@ -196,6 +202,8 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     setChosen(today.chosen ?? null);
     setMarks({ done: today.done, skipped: today.skipped });
     setSmall(today.small);
+    setChainAnswer(today.chain);
+    setReset(today.reset);
     setUpAt(today.upAt);
     setStuck(today.stuck ?? null);
     setPlace(loadPlace());
@@ -372,7 +380,10 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     if (blocks === undefined) return null;
     const fromPlan = inputFromTimeBlocks(blocks, { keystone: data?.keystone });
     const anchors = fromPlan.anchors;
-    const steps = withSmall(mode === 'no-plan' && routine ? stepsFromRoutine(routine, marks) : fromPlan.steps, small);
+    let steps = withSmall(mode === 'no-plan' && routine ? stepsFromRoutine(routine, marks) : fromPlan.steps, small);
+    // "Already done": the getting-ready part counts as done today. Leaving
+    // steps (the exit gate) still belong to their anchor.
+    if (chainAnswer === 'done') steps = steps.map(s => (s.anchorId || s.done || s.skipped ? s : { ...s, done: true }));
     // A chosen intention becomes a soft anchor on an otherwise open day, so
     // the chain has something to point at.
     const hasRealAnchorAhead = anchors.some(a => a.end > clock);
@@ -387,8 +398,9 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     return whatNow({
       now: clock, anchors, steps, intentions,
       wakeAt, dayEnd, upAt, stuck: !!stuck, daylightEnd,
+      chainAnswered: chainAnswer === 'some', reset,
     });
-  }, [mode, data, clock, intentions, chosen, chosenIntention, routine, marks, small, wakeDefault, sleepDefault, upAt, stuck, place]);
+  }, [mode, data, clock, intentions, chosen, chosenIntention, routine, marks, small, chainAnswer, reset, wakeDefault, sleepDefault, upAt, stuck, place]);
 
   const onSaveIntention = (i: StoredIntention) => { saveIntention(i); setIntentions(loadIntentions()); };
   const onRemoveIntention = (id: string) => { removeIntention(id); setIntentions(loadIntentions()); };
@@ -399,6 +411,13 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   };
   const onClearChosen = () => { chooseIntention(null, null); setChosen(null); };
   const onUp = () => { const at = new Date(); markUp(at); setUpAt(at); };
+  const onChainAnswer = (a: 'done' | 'some' | 'just-up') => {
+    // "Just got up" makes the chain current again: it's measured from now.
+    if (a === 'just-up') { onUp(); return; }
+    saveChainAnswer(a);
+    setChainAnswer(a);
+  };
+  const onReset = (a: ResetAnswer) => { saveReset(a); setReset(a); };
   const setStuckStep = (next: { at: Date; step: number } | null) => { saveStuck(next); setStuck(next); };
   const onStuck = () => setStuckStep({ at: new Date(), step: 0 });
   const onDoing = (sg: Suggestion) => {
@@ -540,6 +559,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
                 onSkip={handleSkip}
                 onOpenChooser={() => setMode('skip')}
                 onSmall={id => onSmall([id])}
+                onChainAnswer={onChainAnswer}
                 wakeAt={dayEdge(data?.plan_wake_time, wakeDefault, clock)}
                 upAt={upAt}
                 onUp={showUp ? onUp : undefined}
@@ -548,6 +568,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
           )}
           <NextThing
             result={now}
+            onReset={onReset}
             chosen={chosenIntention}
             stuck={!!stuck}
             canAddDaylight={!place && typeof navigator !== 'undefined' && 'geolocation' in navigator}

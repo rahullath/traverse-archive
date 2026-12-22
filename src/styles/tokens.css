@@ -721,3 +721,7 @@ body .tv-app .tv-landing__links a { padding: 10px 0; min-width: 0; min-height: 0
 .tv-chain__line--small { padding-left: 36px; }
 .tv-chain__smallname { flex: 1; min-width: 0; font-size: 13px; }
 .tv-now-small { font-size: 13px; line-height: 1.4; margin-top: 2px; }
+
+/* — Today → space and body check — */
+.tv-now-reset { display: flex; flex-direction: column; gap: var(--space-2); }
+.tv-now-reset__pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }

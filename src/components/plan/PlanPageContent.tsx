@@ -9,6 +9,7 @@ import { formatTime, type TimeFormat } from '@/lib/copy/time';
 import { deriveBlockState, blockEnv, isKeystoneBlock } from '@/lib/daily-plan/block-render';
 import type { DailyPlan, EnergyState, TimeBlock } from '@/types/daily-plan';
 import { MARGIN_BY_ENERGY } from '@/lib/chains/margin';
+import { CHAIN_FRESH_MINUTES } from '@/lib/now';
 
 type Anchorless = 'choice' | 'suggest' | 'refuse';
 
@@ -573,7 +574,7 @@ function PlanStep({ label, title, caption, children }: {
   );
 }
 
-function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAnchorType, onChangeTravel, plan, generating, error, timeFormat, onRetry, onOpen, onBack }: {
+export function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAnchorType, onChangeTravel, plan, generating, error, timeFormat, onRetry, onOpen, onBack }: {
   anchors: PlannedAnchor[];
   onChangeTravel: (index: number) => void;
   day: PlanDay;
@@ -613,6 +614,15 @@ function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAnchorType, 
   const anchorBlock = blocks.find(b => b.metadata?.role?.type === 'anchor');
   const timing = anchorBlock?.metadata?.timing_signals;
   const marginMinutes = timing ? spareBeforeLeaving(blocks, new Date(timing.ready_to_leave_by)) : 0;
+  // The chain is for after waking. When it's planned hours after the wake
+  // time (an afternoon anchor), clock times like "brush teeth 15:13" are
+  // absurd: show it as one block that runs once you're up, done by a time.
+  const wakeAt = HHMM.test(wake) ? dayAt(day, wake) : null;
+  const personal = blocks.filter(b => blockEnv(b) === 'your chain');
+  const whenUp = !!wakeAt && personal.length > 0 &&
+    (+new Date(personal[0].startTime) - +wakeAt) / 60_000 >= CHAIN_FRESH_MINUTES;
+  const chainEnd = personal.length ? new Date(personal[personal.length - 1].endTime) : null;
+  const chainMinutes = personal.reduce((t, b) => t + Math.round((+new Date(b.endTime) - +new Date(b.startTime)) / 60_000), 0);
 
   return (
     <div className="tv-prompt" style={{ borderTop: 'none', paddingTop: 0 }}>
@@ -623,11 +633,13 @@ function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAnchorType, 
 
       {timing && (
         <TimingStrip
-          startBy={formatTime(timing.suggested_start_by, timeFormat)}
+          startBy={formatTime(whenUp && chainEnd ? chainEnd : timing.suggested_start_by, timeFormat)}
+          startLabel={whenUp ? 'chain done by' : undefined}
           leaveBy={timing.travel_duration_minutes > 0 ? formatTime(timing.ready_to_leave_by, timeFormat) : null}
           anchorAt={formatTime(timing.anchor_at, timeFormat)}
           note={[
             timing.travel_duration_minutes > 0 ? `${timing.travel_duration_minutes} min travel` : 'no travel',
+            whenUp ? 'chain any time after you’re up' : null,
             marginMinutes > 0 ? `${marginMinutes} min spare before ${timing.travel_duration_minutes > 0 ? 'leaving' : 'it starts'}, in case things take longer` : null,
           ].filter(Boolean).join(' · ')}
         />
@@ -651,6 +663,22 @@ function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAnchorType, 
 
       <section style={{ display: 'flex', flexDirection: 'column' }}>
         {blocks.map(b => {
+          if (whenUp && blockEnv(b) === 'your chain') {
+            if (b !== personal[0]) return null;
+            return (
+              <article key="chain-when-up" className={`tv-block tv-block--${deriveBlockState(b, now)}`} aria-label="your chain, once you're up">
+                <div className="tv-block__time">{formatTime(wakeAt!, timeFormat)}</div>
+                <div className="tv-block__gutter">·</div>
+                <div className="tv-block__body">
+                  <div className="tv-block__name">Your chain, once you’re up</div>
+                  <div className="tv-block__meta">
+                    {personal.length} steps · ~{chainMinutes} min · done by {formatTime(chainEnd!, timeFormat)}
+                  </div>
+                  <div className="tv-ui-s" style={{ marginTop: 4 }}>{personal.map(p => p.activityName).join(' · ')}</div>
+                </div>
+              </article>
+            );
+          }
           const bState = deriveBlockState(b, now);
           const isAnchor = b.metadata?.role?.type === 'anchor';
           const isKeystone = isKeystoneBlock(b);

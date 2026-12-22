@@ -26,6 +26,14 @@ import { suggest } from './suggest';
 const MIN = 60_000;
 /** Don't offer an intention unless there's at least this much room. */
 const MIN_OFFER_ROOM = 15;
+/**
+ * The chain is for getting going after waking. Past this long after waking
+ * (or "I'm up") with nothing marked, it's probably done, or the moment has
+ * passed: ask rather than list it.
+ */
+export const CHAIN_FRESH_MINUTES = 180;
+/** Free time worth checking in on the space and the body. */
+const RESET_ROOM = 30;
 /** Keep this much margin between an offered intention and the prep start. */
 const OFFER_MARGIN = 10;
 /** Default wind-down hour when no sleep target is given. */
@@ -214,6 +222,15 @@ export function whatNow(input: NowInput): NowResult {
   const chainDone = own.length > 0 && own.every(s => !isOpen(s));
   const anyMarked = steps.some(s => s.done || s.skipped);
   const beforeWake = !!input.wakeAt && now < input.wakeAt && !input.upAt && !anyMarked;
+  const dayStart = input.upAt ?? input.wakeAt;
+  const ownOpen = own.some(isOpen);
+  const ownTouched = own.some(s => s.done || s.skipped);
+  const askChain =
+    !beforeWake && ownOpen && !ownTouched && !input.chainAnswered &&
+    !!dayStart && minutesBetween(dayStart, now) >= CHAIN_FRESH_MINUTES;
+  // Only once the chain is out of the way (it covers the body already).
+  const canAskReset = (room: number) =>
+    !beforeWake && !input.stuck && !input.reset && !ownOpen && room >= RESET_ROOM;
   const suggestionsFor = (room: number): Suggestion[] =>
     room < MIN_OFFER_ROOM
       ? []
@@ -224,8 +241,9 @@ export function whatNow(input: NowInput): NowResult {
           stuck: input.stuck,
           daylightEnd: input.daylightEnd,
           timeOfDay: timeOfDay(now),
+          reset: input.reset,
         });
-  const day = { chainDone, beforeWake };
+  const day = { chainDone, beforeWake, askChain };
 
   const current = anchors.find(a => a.start <= now && now < a.end) ?? null;
   const upcoming = anchors.filter(a => a.start > now);
@@ -244,6 +262,8 @@ export function whatNow(input: NowInput): NowResult {
       offers: [],
       roomMinutes: 0,
       ...day,
+      askChain: false,
+      askReset: false,
       suggestions: [],
     };
   }
@@ -267,6 +287,7 @@ export function whatNow(input: NowInput): NowResult {
       offers: pickOffers(intentions, room, now, state),
       roomMinutes: Math.max(0, room),
       ...day,
+      askReset: canAskReset(room) && shortfallFree(now, prep, av.latestLeave),
       suggestions: shortfallFree(now, prep, av.latestLeave) ? suggestionsFor(room) : [],
     };
   }
@@ -289,6 +310,7 @@ export function whatNow(input: NowInput): NowResult {
     offers: pickOffers(intentions, room, now, state),
     roomMinutes: Math.max(0, room),
     ...day,
+    askReset: canAskReset(room),
     suggestions: suggestionsFor(room),
   };
 }

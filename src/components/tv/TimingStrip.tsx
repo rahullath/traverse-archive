@@ -9,18 +9,20 @@ interface LatenessInfo {
 
 interface TimingStripProps {
   startBy: string;
+  /** Label over startBy. Defaults to "start by". */
+  startLabel?: string;
   leaveBy: string | null;
   anchorAt: string;
   note?: React.ReactNode;
   lateness?: LatenessInfo;
 }
 
-export function TimingStrip({ startBy, leaveBy, anchorAt, note, lateness }: TimingStripProps) {
+export function TimingStrip({ startBy, startLabel = 'start by', leaveBy, anchorAt, note, lateness }: TimingStripProps) {
   return (
     <>
       <div className="tv-timing">
         <div className="tv-timing__item">
-          <span className="tv-timing__label">start by</span>
+          <span className="tv-timing__label">{startLabel}</span>
           <span className="tv-timing__val">{startBy}</span>
         </div>
         <div className="tv-timing__item tv-timing__item--leave">

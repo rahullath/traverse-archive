@@ -4,7 +4,7 @@
 // Built on the tv/ primitives and classes — no new visual language.
 
 import React, { useMemo, useState } from 'react';
-import type { Intention, NowResult, StepView, StoredIntention, Suggestion } from '@/lib/now';
+import type { Intention, NowResult, ResetAnswer, StepView, StoredIntention, Suggestion } from '@/lib/now';
 import { fmtDuration, UNSTICK_STEPS, inputFromTimeBlocks } from '@/lib/now';
 import type { TimeBlock } from '@/types/daily-plan';
 import { formatTime, type TimeFormat } from '@/lib/copy/time';
@@ -46,6 +46,7 @@ export function NowCard({
   onSkip,
   onOpenChooser,
   onSmall,
+  onChainAnswer,
   wakeAt,
   upAt,
   onUp,
@@ -56,6 +57,8 @@ export function NowCard({
   onSkip: (id: string) => void;
   /** Do the small version of a step today. */
   onSmall?: (id: string) => void;
+  /** "You've been up a while": done already, partly, or just got up. */
+  onChainAnswer?: (answer: 'done' | 'some' | 'just-up') => void;
   onOpenChooser: () => void;
   wakeAt?: Date;
   upAt?: Date;
@@ -63,7 +66,10 @@ export function NowCard({
 }) {
   const t = (d: Date) => formatTime(d, timeFormat);
   const chainLeft = result.prep.length > 0;
-  const { anchor, slackMinutes: slack, shortfall } = result;
+  const { anchor, slackMinutes: slack } = result;
+  // While we're asking whether the chain is done, its minutes aren't real yet.
+  const asking = result.askChain && !!onChainAnswer;
+  const shortfall = asking ? null : result.shortfall;
   const keystone = result.prep.find(s => s.tier === 'keystone');
 
   let label = '';
@@ -78,6 +84,15 @@ export function NowCard({
     label = `before your wake time · ${t(wakeAt)}`;
     display = <>Not up yet.</>;
     prose = <>Nothing is asked of you before {t(wakeAt)}. If you’re up, say so and the chain is here.</>;
+  } else if (asking) {
+    if (result.phase === 'toward-anchor' && anchor) {
+      label = `${anchor.soft ? 'chosen' : 'next'} · ${anchor.title} · ${t(anchor.start)}`;
+      display = anchor.travelMinutes > 0 ? <>Leave by {t(anchor.leaveBy)}.</> : <>{anchor.title} at {t(anchor.start)}.</>;
+    } else {
+      label = 'open day';
+      display = <>Nothing fixed today.</>;
+    }
+    prose = <>You’ve been up a while. Is the getting-ready part done already?</>;
   } else if (result.phase === 'toward-anchor' && anchor && slack !== null && !chainLeft && slack >= 0) {
     const travel = anchor.travelMinutes > 0;
     label = `${anchor.soft ? 'chosen' : 'next'} · ${anchor.title} · ${t(anchor.start)} · chain done`;
@@ -146,7 +161,26 @@ export function NowCard({
           </button>
         </div>
       )}
-      {result.next.length > 0 && !result.beforeWake && (
+      {asking && (
+        <div className="tv-now-steps" role="group" aria-label="is the getting-ready part done">
+          <p className="tv-ui-s" style={{ margin: '0 0 8px' }}>
+            {result.prep.filter(s => !/^(exit gate|ready for)/i.test(s.name) && s.tier !== 'optional').slice(0, 4).map(s => s.name.toLowerCase()).join(', ')}
+            {result.prep.length > 4 ? '…' : ''}
+          </p>
+          <div className="tv-actions">
+            <button className="tv-btn tv-btn--primary" onClick={() => onChainAnswer!('done')}>
+              <span>Already done</span><span className="tv-btn__hint">✓</span>
+            </button>
+            <button className="tv-btn tv-btn--quiet" onClick={() => onChainAnswer!('some')}>
+              <span>Some of it</span><span className="tv-btn__hint">tick what’s done</span>
+            </button>
+            <button className="tv-btn tv-btn--quiet" onClick={() => onChainAnswer!('just-up')}>
+              <span>I’ve only just got up</span><span className="tv-btn__hint">start it now</span>
+            </button>
+          </div>
+        </div>
+      )}
+      {!asking && result.next.length > 0 && !result.beforeWake && (
         <div className="tv-now-steps">
           <div className="tv-label" style={{ paddingBottom: 4 }}>next</div>
           {result.next.map(s => (
@@ -351,7 +385,10 @@ export function NextThing({
   onDoing,
   onDoneChosen,
   onClearChosen,
+  onReset,
 }: {
+  /** Answer today's space/body check (asked here when the engine wants it). */
+  onReset?: (a: ResetAnswer) => void;
   result: NowResult;
   chosen: Intention | null;
   stuck: boolean;
@@ -393,6 +430,11 @@ export function NextThing({
     );
   }
 
+  // One question at a time: while Today asks whether getting ready is done,
+  // the free time it would offer isn't known yet.
+  if (result.askChain && !stuck) return null;
+  if (result.askReset && !stuck && onReset) return <ResetCheck onAnswer={onReset} />;
+
   if (!current) return null;
 
   return (
@@ -431,6 +473,46 @@ export function NextThing({
           </>
         )}
       </p>
+    </section>
+  );
+}
+
+// ─── Space and body ───────────────────────────────────────────────────────────
+//
+// Free time, chain out of the way: one quick check in the user's own terms.
+// If the room feels fine, it is fine: nothing gets suggested for the sake of
+// cleaning. If it feels like a mess, or they feel grimy, the next thing
+// offered is the small reset that makes you feel human again.
+
+export function ResetCheck({ onAnswer }: { onAnswer: (a: ResetAnswer) => void }) {
+  const [space, setSpace] = useState<ResetAnswer['space']>();
+  const [body, setBody] = useState<ResetAnswer['body']>();
+  const pick = (next: ResetAnswer) => {
+    if (next.space && next.body) onAnswer(next);
+  };
+  const Choice = ({ on, children, onClick }: { on: boolean; children: React.ReactNode; onClick: () => void }) => (
+    <button className={`tv-btn tv-btn--quiet tv-now-pick${on ? ' tv-now-pick--on' : ''}`} aria-pressed={on} onClick={onClick}>
+      <span>{children}</span>
+    </button>
+  );
+  return (
+    <section className="tv-now-offers" aria-label="space and body">
+      <div className="tv-label">free time · quick check</div>
+      <h2 className="tv-prompt__title" style={{ margin: 0 }}>How’s your space, and how do you feel?</h2>
+      <p className="tv-ui-s" style={{ margin: 0 }}>Your call. If it feels fine, it’s fine.</p>
+      <div className="tv-now-reset">
+        <span className="tv-ui-s">the room you’re in</span>
+        <div className="tv-now-reset__pair">
+          <Choice on={space === 'fine'} onClick={() => { setSpace('fine'); pick({ space: 'fine', body }); }}>Feels fine</Choice>
+          <Choice on={space === 'messy'} onClick={() => { setSpace('messy'); pick({ space: 'messy', body }); }}>A bit of a mess</Choice>
+        </div>
+        <span className="tv-ui-s">you</span>
+        <div className="tv-now-reset__pair">
+          <Choice on={body === 'fresh'} onClick={() => { setBody('fresh'); pick({ space, body: 'fresh' }); }}>Feel fresh</Choice>
+          <Choice on={body === 'grimy'} onClick={() => { setBody('grimy'); pick({ space, body: 'grimy' }); }}>Feel grimy</Choice>
+        </div>
+      </div>
+      <button className="tv-close" style={{ alignSelf: 'flex-start' }} onClick={() => onAnswer({})}>not now</button>
     </section>
   );
 }
