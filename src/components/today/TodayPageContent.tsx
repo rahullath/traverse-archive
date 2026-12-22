@@ -62,6 +62,28 @@ export interface Props {
   sleepNeed?: number;
   /** Whether the user has set their rhythm yet. */
   rhythmSet?: boolean;
+  /** Who is signed in: keeps the device copy of the day per person. */
+  userKey?: string;
+}
+
+// The last copy of the day, kept on the device, so Today opens at once and
+// refreshes behind it. One per person, for today's date only.
+type CachedDay = { date: string; data: MirrorData | null };
+const cacheKey = (user?: string) => (user ? `traverse.mirror.${user}` : null);
+function readCachedDay(user: string | undefined, date: string): CachedDay | null {
+  const key = cacheKey(user);
+  if (!key || typeof localStorage === 'undefined') return null;
+  try {
+    const c = JSON.parse(localStorage.getItem(key) ?? 'null') as CachedDay | null;
+    if (!c || c.date !== date) return null;
+    if (c.data !== null && !Array.isArray(c.data?.time_blocks)) return null;
+    return c;
+  } catch { return null; }
+}
+function writeCachedDay(user: string | undefined, c: CachedDay) {
+  const key = cacheKey(user);
+  if (!key || typeof localStorage === 'undefined') return;
+  try { localStorage.setItem(key, JSON.stringify(c)); } catch { /* full or blocked: fine */ }
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -139,7 +161,7 @@ export default function TodayPage(props: Props) {
   );
 }
 
-function TodayPageContent({ voice, theme, density, motion = true, timeFormat = 'clock', wakeDefault, sleepDefault, sleepNeed, rhythmSet = true }: Props) {
+function TodayPageContent({ voice, theme, density, motion = true, timeFormat = 'clock', wakeDefault, sleepDefault, sleepNeed, rhythmSet = true, userKey }: Props) {
   const [mode, setMode] = useState<Mode>('loading');
   const [data, setData] = useState<MirrorData | null>(null);
   const [clock, setClock] = useState(() => new Date());
@@ -232,25 +254,44 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   // that lands mid-save must not put the old status back on screen.
   const unsaved = useRef(new Map<string, TimeBlock['status']>());
   const loadAgain = useRef(false);
+  // The date the data on screen belongs to.
+  const dataDate = useRef<string | null>(null);
   const load = useCallback(async (): Promise<void> => {
     // One fetch at a time; a request made meanwhile runs once after it, so a
     // reload after a recalculation is never swallowed by an older one.
     if (loading.current) { loadAgain.current = true; return; }
     loading.current = true;
-    if (!loaded.current) setMode('loading');
+    const date = dayKey(new Date());
+    if (!loaded.current) {
+      // Show the device's copy of today straight away, if there is one.
+      const cached = readCachedDay(userKey, date);
+      if (cached?.data) {
+        dataDate.current = date;
+        setData(cached.data);
+        setMode(cached.data.show_state_prompt ? 'declare' : 'timeline');
+        loaded.current = true;
+      } else if (cached) {
+        setMode('no-plan');
+      } else {
+        setMode('loading');
+      }
+    }
+    // A failed refresh keeps what's on screen; only a blank screen shows the error.
+    const failed = () => setMode(m => (m === 'loading' ? 'error' : m));
     try {
       // The server runs on UTC: ask for the user's own date.
-      const res = await fetch(`/api/daily-plan/mirror?date=${dayKey(new Date())}`, { cache: 'no-store' });
-      if (res.status === 404) { setMode('no-plan'); return; }
-      if (!res.ok) { setMode('error'); return; }
+      const res = await fetch(`/api/daily-plan/mirror?date=${date}`, { cache: 'no-store' });
+      if (res.status === 404) { writeCachedDay(userKey, { date, data: null }); setMode('no-plan'); return; }
+      if (!res.ok) { failed(); return; }
       const d: MirrorData = await res.json();
-      if (!Array.isArray(d.time_blocks)) { setMode('error'); return; }
+      if (!Array.isArray(d.time_blocks)) { failed(); return; }
       if (unsaved.current.size) {
         d.time_blocks = d.time_blocks.map(b => {
           const status = unsaved.current.get(b.id);
           return status ? { ...b, status } : b;
         });
       }
+      dataDate.current = date;
       setData(d);
       const first = !loaded.current;
       setMode(m => {
@@ -260,12 +301,17 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
       });
       loaded.current = true;
     } catch {
-      setMode('error');
+      failed();
     } finally {
       loading.current = false;
     }
     if (loadAgain.current) { loadAgain.current = false; await load(); }
-  }, []);
+  }, [userKey]);
+
+  // Keep the device copy in step with what's on screen (taps included).
+  useEffect(() => {
+    if (data && Array.isArray(data.time_blocks) && dataDate.current) writeCachedDay(userKey, { date: dataDate.current, data });
+  }, [data, userKey]);
 
   useEffect(() => { load(); }, [load]);
 

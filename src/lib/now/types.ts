@@ -142,7 +142,7 @@ export interface ResetAnswer {
 
 /**
  * One thing to do now, as its first physical step. Either one of the user's
- * intentions or a basic (eat, step outside, reset one surface) that helps
+ * intentions or a basic (eat, step outside, clear a desk or table) that helps
  * almost anyone get moving.
  */
 export interface Suggestion {

@@ -416,3 +416,48 @@ describe("TodayPage — the evening: eating counts, and tonight looks forward", 
     await waitFor(() => expect(screen.queryByText("Eat something")).toBeNull());
   });
 });
+
+describe("TodayPage opens on the device's copy of the day", () => {
+  afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+  const at = (m: number) => new Date(Date.now() + m * 60000).toISOString();
+  const day = (title: string) => ({
+    show_state_prompt: false, triage_state: {}, runway: null,
+    time_blocks: [{
+      id: "a", planId: "p1", activityName: title, activityType: "commitment", isFixed: true, sequenceOrder: 0,
+      status: "pending", startTime: at(300), endTime: at(360), activityId: "a",
+      metadata: { role: { type: "anchor", required: true }, anchor_id: "a" },
+    }],
+  });
+
+  it("shows the saved day before the server answers, then the fresh one", async () => {
+    let answer: (r: Response) => void = () => {};
+    vi.stubGlobal("fetch", vi.fn((url: string) =>
+      isTodayMirror(url) ? new Promise<Response>(r => { answer = r; }) : Promise.resolve(new Response("{}", { status: 404 }))));
+    localStorage.setItem("traverse.mirror.u1", JSON.stringify({ date: key(new Date()), data: day("Old lecture") }));
+    render(<TodayPage voice="plain" userKey="u1" />);
+    // No "loading": the saved copy is on screen at once.
+    expect((await screen.findAllByText(/Old lecture/)).length).toBeGreaterThan(0);
+    answer(new Response(JSON.stringify(day("New lecture")), { status: 200 }));
+    expect((await screen.findAllByText(/New lecture/)).length).toBeGreaterThan(0);
+    expect(JSON.parse(localStorage.getItem("traverse.mirror.u1")!).data.time_blocks[0].activityName).toBe("New lecture");
+  });
+
+  it("a failed refresh keeps the saved day instead of an error", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 500 }))));
+    localStorage.setItem("traverse.mirror.u1", JSON.stringify({ date: key(new Date()), data: day("Old lecture") }));
+    render(<TodayPage voice="plain" userKey="u1" />);
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.getAllByText(/Old lecture/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/couldn't load your plan/i)).toBeNull();
+  });
+
+  it("ignores another person's or another day's copy", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+    localStorage.setItem("traverse.mirror.u2", JSON.stringify({ date: key(new Date()), data: day("Someone else") }));
+    localStorage.setItem("traverse.mirror.u1", JSON.stringify({ date: "2000-01-01", data: day("Long ago") }));
+    render(<TodayPage voice="plain" userKey="u1" />);
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.queryByText(/Someone else|Long ago/)).toBeNull();
+  });
+});

@@ -78,7 +78,6 @@ const route = defineMiddleware(
         return redirect("/login");
       }
 
-      console.log(`👤 Authenticated user: ${user.email || user.id}`);
 
       // Check onboarding status for authenticated users on protected routes
       try {

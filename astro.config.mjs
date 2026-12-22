@@ -6,6 +6,9 @@ import vercel from "@astrojs/vercel";
 export default defineConfig({
   integrations: [react(), tailwind()],
   output: "server",
+  // Nav links start loading on touch/press, before the click lands. Only links
+  // marked data-astro-prefetch, so nothing is fetched the user didn't reach for.
+  prefetch: { prefetchAll: false, defaultStrategy: "tap" },
   // Retired routes. Declared here so Vercel redirects them at the edge even
   // when no page exists (middleware doesn't run for unmatched paths there).
   redirects: {

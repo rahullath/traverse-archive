@@ -11,7 +11,7 @@ export function Sidebar({ active }: SidebarProps) {
       <div className="tv-sidebar__mark">traverse</div>
       <nav aria-label="primary">
         {ROUTES.map((r) => (
-          <a key={r.key} href={r.href} aria-current={active === r.key ? 'true' : 'false'} title={r.desc}>
+          <a key={r.key} href={r.href} data-astro-prefetch="tap" aria-current={active === r.key ? 'true' : 'false'} title={r.desc}>
             {r.label}
           </a>
         ))}
