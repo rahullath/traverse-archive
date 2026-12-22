@@ -402,7 +402,10 @@ describe("TodayPage — the evening: eating counts, and tonight looks forward", 
     }));
     render(<TodayPage voice="plain" wakeDefault="08:00" sleepDefault="00:00" />);
     const night = within(await screen.findByRole("region", { name: "tonight" }));
-    expect(night.getByText(/Asleep around/).textContent).toContain("01:13");
+    // Usual wake 08:00 is the target; Counselling only needs you up by 09:13.
+    const line = night.getByText(/Asleep around/).textContent!;
+    expect(line).toContain("Up around 08:00, your usual. Counselling needs you up by 09:13, so there’s room.");
+    expect(line).toContain("Asleep around 00:00 gives you 8 hours.");
     expect(night.queryByText(/late|missed|should/i)).toBeNull();
 
     const one = within(await screen.findByRole("region", { name: "one thing" }));

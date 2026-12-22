@@ -1,6 +1,7 @@
 ﻿// src/pages/api/auth/preferences.ts - User Preferences Management API
 import type { APIRoute } from "astro";
 import { createServerAuth } from "../../../lib/auth/simple-multi-user";
+import { parseRhythm } from "../../../lib/rhythm";
 
 function getDefaultPreferences() {
   return {
@@ -155,7 +156,20 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
       "timeFormat",
       "anchorless",
       "phase2_eligible_at",
+      "rhythm",
     ];
+
+    // Your rhythm is validated, not stored as sent.
+    if ("rhythm" in updates) {
+      const rhythm = parseRhythm(updates.rhythm);
+      if (!rhythm) {
+        return new Response(JSON.stringify({ success: false, error: "Invalid rhythm" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      updates.rhythm = rhythm;
+    }
 
     const sanitizedUpdates = Object.keys(updates)
       .filter((key) => allowedFields.includes(key))

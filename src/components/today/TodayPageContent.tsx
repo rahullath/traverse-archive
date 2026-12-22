@@ -37,13 +37,15 @@ import {
   markBasic,
   tonight,
   sleepHours,
+  wakeTarget,
+  type WakeTarget,
   type ResetAnswer,
   type Intention,
   type StoredIntention,
   type Suggestion,
 } from '@/lib/now';
 import type { RoutineStep } from '@/lib/chains/routine';
-import { NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard, TonightCard, wakeByFor } from './NowView';
+import { NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard, TonightCard, needFor } from './NowView';
 
 type Mode = 'loading' | 'no-plan' | 'error' | 'declare' | 'timeline' | 'skip' | 'helpful';
 
@@ -56,6 +58,10 @@ export interface Props {
   /** HH:MM from settings, used when today has no plan. */
   wakeDefault?: string;
   sleepDefault?: string;
+  /** Hours of sleep the user chose in Settings → your rhythm. */
+  sleepNeed?: number;
+  /** Whether the user has set their rhythm yet. */
+  rhythmSet?: boolean;
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -133,7 +139,7 @@ export default function TodayPage(props: Props) {
   );
 }
 
-function TodayPageContent({ voice, theme, density, motion = true, timeFormat = 'clock', wakeDefault, sleepDefault }: Props) {
+function TodayPageContent({ voice, theme, density, motion = true, timeFormat = 'clock', wakeDefault, sleepDefault, sleepNeed, rhythmSet = true }: Props) {
   const [mode, setMode] = useState<Mode>('loading');
   const [data, setData] = useState<MirrorData | null>(null);
   const [clock, setClock] = useState(() => new Date());
@@ -156,6 +162,8 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   const [ended, setEnded] = useState(false);
   // Tomorrow's plan, if one is made: undefined = not asked yet, null = none.
   const [tomorrow, setTomorrow] = useState<TimeBlock[] | null | undefined>(undefined);
+  // The wake time set when tomorrow was planned, if it was.
+  const [tomorrowWake, setTomorrowWake] = useState<Date | null>(null);
 
   const [online, setOnline] = useState(true);
   const [queuedCount, setQueuedCount] = useState(0);
@@ -298,33 +306,39 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     next.setDate(next.getDate() + 1);
     fetch(`/api/daily-plan/mirror?date=${dayKey(next)}`, { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
-      .then((d: MirrorData | null) => setTomorrow(d && Array.isArray(d.time_blocks) ? d.time_blocks : null))
+      .then((d: MirrorData | null) => {
+        const wake = d?.plan_wake_time ? new Date(d.plan_wake_time) : null;
+        setTomorrowWake(wake && !Number.isNaN(wake.getTime()) ? wake : null);
+        setTomorrow(d && Array.isArray(d.time_blocks) ? d.time_blocks : null);
+      })
       .catch(() => setTomorrow(null));
   }, [evening, ended, tomorrow]);
 
   // Tonight: when to sleep, from when the next day needs you up. Shown from
   // the evening (or after midnight) once bedtime is within six hours.
+  // The wake target is the usual (or planned) wake time; an anchor only moves
+  // it when it needs you up earlier.
   const night = useMemo(() => {
     const afterMidnight = clock.getHours() < 5;
     if (!(evening || afterMidnight || ended)) return null;
-    let wakeBy: Date | null | undefined = null;
+    let target: WakeTarget | null;
     if (afterMidnight) {
       // "Tomorrow" is already today.
-      wakeBy = wakeByFor((data?.time_blocks ?? []).filter(b => b && new Date(b.startTime) > clock));
-      if (!wakeBy) wakeBy = todayAt(wakeDefault, clock);
+      const need = needFor((data?.time_blocks ?? []).filter(b => b && new Date(b.startTime) > clock));
+      const planned = data?.plan_wake_time ? dayEdge(data.plan_wake_time, undefined, clock) ?? null : null;
+      target = wakeTarget({ needBy: need?.by, title: need?.title, planned, usual: todayAt(wakeDefault, clock) ?? null });
     } else {
       if (tomorrow === undefined) return null; // still asking
-      wakeBy = tomorrow ? wakeByFor(tomorrow) : null;
-      if (!wakeBy) {
-        const t = todayAt(wakeDefault, clock);
-        wakeBy = t ? new Date(t.getTime() + 24 * 60 * 60_000) : null;
-      }
+      const need = tomorrow ? needFor(tomorrow) : null;
+      const usualToday = todayAt(wakeDefault, clock);
+      const usual = usualToday ? new Date(usualToday.getTime() + 24 * 60 * 60_000) : null;
+      target = wakeTarget({ needBy: need?.by, title: need?.title, planned: tomorrow ? tomorrowWake : null, usual });
     }
-    if (!wakeBy) return null;
-    const n = tonight(clock, wakeBy, sleepHours(sleepDefault, wakeDefault));
+    if (!target) return null;
+    const n = tonight(clock, target.at, sleepNeed ?? sleepHours(sleepDefault, wakeDefault));
     if (!n || clock.getTime() < n.bedtime.getTime() - 6 * 60 * 60_000) return null;
-    return n;
-  }, [clock, evening, ended, tomorrow, data, wakeDefault, sleepDefault]);
+    return { n, target };
+  }, [clock, evening, ended, tomorrow, tomorrowWake, data, wakeDefault, sleepDefault, sleepNeed]);
 
   const setBlockStatus = (id: string, status: TimeBlock['status']) =>
     setData(prev => prev
@@ -486,6 +500,16 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     onSmall(smallIds);
     for (const id of ids) await handleSkip(id);
   };
+  // The anchor started and the user is there: its leaving steps are done.
+  const onThere = (anchorId: string) => {
+    const { steps } = inputFromTimeBlocks(data?.time_blocks ?? [], { keystone: data?.keystone });
+    for (const s of steps) if (s.anchorId === anchorId && !s.done && !s.skipped) void handleComplete(s.id);
+  };
+  const onNotGoingFor = async (anchorId: string) => {
+    const block = (data?.time_blocks ?? []).find(b =>
+      b?.metadata?.role?.type === 'anchor' && (b.metadata?.anchor_id === anchorId || b.activityId === anchorId || b.id === anchorId));
+    if (block) await handleTriage('skip_anchor', block);
+  };
   const handleNotGoing = async () => {
     const anchor = data ? nextAnchorBlock(data.time_blocks, new Date()) : null;
     await handleTriage('skip_anchor', anchor);
@@ -545,7 +569,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
             <h1 className="tv-display">That’s the day.</h1>
             <p className="tv-prose" style={{ margin: 0 }}>Nothing else is asked of you today.</p>
           </section>
-          {night && <TonightCard night={night} timeFormat={timeFormat} />}
+          {night && <TonightCard night={night.n} target={night.target} timeFormat={timeFormat} rhythmSet={rhythmSet} />}
           {tomorrow && <TomorrowCard blocks={tomorrow} timeFormat={timeFormat} />}
           {tomorrow === null && (
             <div className="tv-actions">
@@ -595,6 +619,8 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
                 onOpenChooser={() => setMode('skip')}
                 onSmall={id => onSmall([id])}
                 onChainAnswer={onChainAnswer}
+                onThere={onThere}
+                onNotGoing={onNotGoingFor}
                 wakeAt={dayEdge(data?.plan_wake_time, wakeDefault, clock)}
                 upAt={upAt}
                 onUp={showUp ? onUp : undefined}
@@ -635,7 +661,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         </>
       )}
 
-      {!ended && night && showNow && !stuck && <TonightCard night={night} timeFormat={timeFormat} />}
+      {!ended && night && showNow && !stuck && <TonightCard night={night.n} target={night.target} timeFormat={timeFormat} rhythmSet={rhythmSet} />}
       {!ended && evening && tomorrow && showNow && !stuck && <TomorrowCard blocks={tomorrow} timeFormat={timeFormat} />}
 
       {!ended && mode === 'no-plan' && (

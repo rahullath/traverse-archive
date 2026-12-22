@@ -49,6 +49,34 @@ export interface Anchor {
   maxLateMinutes: number;
   /** True for an anchor the user chose from their intentions today. */
   soft?: boolean;
+  /** What kind of thing it is: decides what helps when you can't be on time. */
+  kind?: AnchorKind;
+}
+
+export type AnchorKind = 'class' | 'seminar' | 'workshop' | 'appointment' | 'other';
+
+/**
+ * On time isn't possible (or the anchor has started and you're not there
+ * yet): what leaving now looks like. The UI turns it into options that fit
+ * the kind of anchor. Never a verdict.
+ */
+export interface LateView {
+  anchorId: string;
+  title: string;
+  kind?: AnchorKind;
+  start: Date;
+  /** Leaving now, with only the leaving steps, you'd get there at: */
+  arriveAt: Date;
+  minutesLate: number;
+  /** Within the lateness the user said is fine for this anchor. */
+  withinGrace: boolean;
+  maxLateMinutes: number;
+  /** Minutes of it left when you'd arrive. */
+  minutesLeft: number;
+  /** No travel: a call or something at home. */
+  atHome: boolean;
+  /** The anchor has already started. */
+  started: boolean;
 }
 
 /**
@@ -202,6 +230,11 @@ export interface NowResult {
    */
   slackMinutes: number | null;
   shortfall: Shortfall | null;
+  /**
+   * On time isn't possible any more, or the anchor started and its leaving
+   * steps are still open: what going late looks like.
+   */
+  late: LateView | null;
   /** Up to two intentions that fit the time, state and time of day. */
   offers: Offer[];
   /** Minutes of room the offers were picked against. */
