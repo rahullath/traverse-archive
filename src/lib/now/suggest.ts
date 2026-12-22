@@ -21,6 +21,21 @@ interface Context {
   timeOfDay: TimeOfDay;
   /** The user's own read on their space and themselves today. */
   reset?: ResetAnswer;
+  /** Basics done today, and when. */
+  basicsDone?: Record<string, Date>;
+}
+
+/** Minutes before a done basic is offered again. Absent: not again today. */
+const COMES_BACK_AFTER: Record<string, number> = {
+  'basic:eat': 180,
+  'basic:outside': 180,
+};
+
+function recentlyDone(id: string, ctx: Context): boolean {
+  const at = ctx.basicsDone?.[id];
+  if (!at) return false;
+  const again = COMES_BACK_AFTER[id];
+  return again === undefined || (ctx.now.getTime() - at.getTime()) / MIN < again;
 }
 
 interface Scored extends Suggestion {
@@ -44,9 +59,12 @@ function hourOf(d: Date): number {
   return d.getHours() + d.getMinutes() / 60;
 }
 
-function isMealTime(now: Date): boolean {
+function mealOf(now: Date): 'breakfast' | 'lunch' | 'dinner' | null {
   const h = hourOf(now);
-  return (h >= 11.5 && h < 14) || (h >= 17.5 && h < 20.5);
+  if (h >= 7 && h < 10.5) return 'breakfast';
+  if (h >= 11.5 && h < 14) return 'lunch';
+  if (h >= 17.5 && h < 20.5) return 'dinner';
+  return null;
 }
 
 function lowEnough(state: EnergyState | undefined, stuck: boolean | undefined): boolean {
@@ -57,13 +75,13 @@ function basics(ctx: Context): Scored[] {
   const out: Scored[] = [];
   const low = lowEnough(ctx.state, ctx.stuck);
 
-  const meal = isMealTime(ctx.now);
+  const meal = mealOf(ctx.now);
   out.push({
     id: 'basic:eat',
     title: 'Eat something',
     firstStep: 'Go to the kitchen and get one thing out.',
     minutes: 15,
-    reason: meal ? (hourOf(ctx.now) < 15 ? 'around lunchtime' : 'around dinnertime') : '',
+    reason: meal ? `around ${meal === 'breakfast' ? 'breakfast' : meal === 'lunch' ? 'lunchtime' : 'dinnertime'}` : '',
     score: meal ? 3 : 0.5,
   });
 
@@ -167,7 +185,7 @@ export function suggest(intentions: Intention[], ctx: Context): Suggestion[] {
   // they told us matters right now.
   const said = !!(ctx.reset?.space === 'messy' || ctx.reset?.body === 'grimy');
   const intents = fromIntentions(intentions, ctx).map(s => (said ? { ...s, score: Math.min(s.score, 3.4) } : s));
-  return [...intents, ...basics(ctx)]
+  return [...intents, ...basics(ctx).filter(b => !recentlyDone(b.id, ctx))]
     .filter(s => s.minutes <= ctx.room)
     .sort((a, b) => b.score - a.score || a.minutes - b.minutes)
     .slice(0, MAX_SUGGESTIONS)

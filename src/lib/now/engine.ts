@@ -242,6 +242,7 @@ export function whatNow(input: NowInput): NowResult {
           daylightEnd: input.daylightEnd,
           timeOfDay: timeOfDay(now),
           reset: input.reset,
+          basicsDone: input.basicsDone,
         });
   const day = { chainDone, beforeWake, askChain };
 

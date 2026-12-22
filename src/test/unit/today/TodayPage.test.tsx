@@ -379,3 +379,37 @@ describe("TodayPage — an afternoon anchor on a day you've been up since 8", ()
     expect(card.queryByText("Brush teeth")).toBeNull();
   });
 });
+
+describe("TodayPage — the evening: eating counts, and tonight looks forward", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 22, 19, 26));
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+  const t = (h: number, m = 0) => new Date(2026, 11, 23, h, m).toISOString();
+  const tomorrowBlocks = [
+    { id: "b1", planId: "p2", activityName: "Brush teeth", activityType: "routine", isFixed: true, sequenceOrder: 1, status: "pending", startTime: t(9, 13), endTime: t(9, 18), metadata: { role: { type: "chain-step", required: true }, anchor_id: "c", commitment_envelope: { envelope_id: "e", envelope_type: "prep" } } },
+    { id: "b2", planId: "p2", activityName: "Counselling", activityType: "commitment", isFixed: true, sequenceOrder: 2, status: "pending", startTime: t(10, 30), endTime: t(11, 30), activityId: "c", metadata: { role: { type: "anchor", required: true }, anchor_id: "c", timing_signals: { travel_duration_minutes: 0 } } },
+  ];
+
+  it("says when to sleep for tomorrow, and 'done' on eat something stops offering it", async () => {
+    localStorage.setItem("traverse.today", JSON.stringify({ v: 1, date: "2026-12-22", reset: { space: "fine", body: "fresh" } }));
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (url === "/api/daily-plan/mirror?date=2026-12-23")
+        return Promise.resolve(new Response(JSON.stringify({ time_blocks: tomorrowBlocks, show_state_prompt: false, triage_state: {} }), { status: 200 }));
+      return Promise.resolve(new Response("{}", { status: 404 }));
+    }));
+    render(<TodayPage voice="plain" wakeDefault="08:00" sleepDefault="00:00" />);
+    const night = within(await screen.findByRole("region", { name: "tonight" }));
+    expect(night.getByText(/Asleep around/).textContent).toContain("01:13");
+    expect(night.queryByText(/late|missed|should/i)).toBeNull();
+
+    const one = within(await screen.findByRole("region", { name: "one thing" }));
+    expect(one.getByText("Eat something")).toBeTruthy(); // dinnertime
+    fireEvent.click(one.getByText("Doing it"));
+    fireEvent.click(await screen.findByText("done"));
+    expect(JSON.parse(localStorage.getItem("traverse.today")!).basics["basic:eat"]).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("Eat something")).toBeNull());
+  });
+});
