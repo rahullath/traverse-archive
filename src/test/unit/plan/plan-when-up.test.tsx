@@ -21,7 +21,7 @@ const plan = {
 } as any;
 
 const props = (wake: string) => ({
-  anchors: [], day: 'tomorrow' as const, wake, sleep: '23:00', onWake: () => {}, onSleep: () => {}, onAnchorType: () => {},
+  anchors: [], day: 'tomorrow' as const, wake, sleep: '23:00', onWake: () => {}, onSleep: () => {},
   onChangeTravel: () => {}, plan, generating: false, error: null, timeFormat: 'clock' as const,
   onRetry: () => {}, onOpen: () => {}, onBack: () => {},
 });

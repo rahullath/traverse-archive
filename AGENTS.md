@@ -65,6 +65,7 @@ This is the most complex subsystem. The mental model:
   - One day, in order: the user's chain runs **once**, before the first anchor (with a 45 min margin before leaving). Later anchors get only an exit gate before their trip, or a "Ready for X" step when there's no trip. Never repeat the personal chain per anchor.
   - Travel starts at the real leave time (anchor − travel). Two anchors in the same place with a short gap: stay out (no trip home and back). No recovery blocks are stored.
   - Anchors chosen in Plan are the day's anchors; calendar events only stand in for a day that was never planned.
+  - Each anchor row in Plan carries its type (guessed from the title) and how late is ok (guessed from the type: appointment 0, class 10, other 5 min; `defaultLateOk`). Both are pre-filled so adding an anchor stays one step; the user changes them only if the guess is wrong. Today's late advice reads them.
 
 - **Your chain** (`src/lib/chains/routine.ts`, `/api/chain-routine`, Plan → "your chain"): the user's own steps, tiers (keystone / needed / if time), order and "after" links, stored in `preferences.chain_routine`. Replaces template personal steps; runs Today directly on no-plan days. Each step may carry a purpose, a why and a small version. New users build it from hand-written starter cards (`src/lib/chains/starter.ts`, Plan → "Build my chain" / "Suggest a step"): pick what has to be true before leaving, then a keystone. When time is short, Today offers small versions (`withSmall`, device-only for the day) before skipping.
 

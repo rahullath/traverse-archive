@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ChainEditor } from './ChainEditor';
 import { Page, Button, Card, TimingStrip, ErrorFallback, Seg, HelpQuiet } from '@/components/tv';
-import { suggestAnchorType } from '@/lib/anchors/suggest-type';
+import { suggestAnchorType, defaultLateOk, LATE_OK_CHOICES } from '@/lib/anchors/suggest-type';
 import type { AnchorType } from '@/lib/anchors/types';
 import { ErrorBoundary } from '@/components/daily-plan/ErrorBoundary';
 import type { Register } from '@/lib/copy/voice';
@@ -106,6 +106,29 @@ function defaultDay(): PlanDay {
 interface PlannedAnchor extends AnchorChoice {
   key: string;
   travel: TravelChoice | null;
+  /** Minutes late that's still fine. Guessed from the type until the user picks. */
+  lateOk: number;
+  lateSet?: boolean;
+}
+
+const lateLabel = (m: number) => (m === 0 ? 'be on time' : `${m} min late is ok`);
+
+/**
+ * Type and lateness, pre-filled, on the anchor's own row. Nothing to do
+ * unless the guess is wrong.
+ */
+function AnchorDetails({ a, onType, onLate }: { a: PlannedAnchor; onType: (t: AnchorType) => void; onLate: (m: number) => void }) {
+  const small: React.CSSProperties = { ...fieldStyle, padding: '2px 4px', fontSize: 12, color: 'var(--ink-soft, var(--ink))' };
+  return (
+    <span className="tv-plan-anchors__meta">
+      <select aria-label={`${a.title}: what kind`} value={a.type} onChange={e => onType(e.target.value as AnchorType)} style={small}>
+        {ANCHOR_TYPES.map(t => <option key={t.value} value={t.value}>{t.value === 'appointment' ? 'appointment' : t.label.toLowerCase()}</option>)}
+      </select>
+      <select aria-label={`${a.title}: how late is ok`} value={a.lateOk} onChange={e => onLate(Number(e.target.value))} style={small}>
+        {LATE_OK_CHOICES.map(m => <option key={m} value={m}>{lateLabel(m)}</option>)}
+      </select>
+    </span>
+  );
 }
 
 let anchorSeq = 0;
@@ -214,11 +237,20 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
   const addAnchor = (a: AnchorChoice) => {
     setAnchors(list => {
       if (list.some(x => x.title === a.title && x.startISO === a.startISO)) return list;
-      return [...list, { ...a, key: anchorKey(), travel: null }].sort((x, y) => +new Date(x.startISO) - +new Date(y.startISO));
+      return [...list, { ...a, key: anchorKey(), travel: null, lateOk: defaultLateOk(a.type) }].sort((x, y) => +new Date(x.startISO) - +new Date(y.startISO));
     });
     setPlan(null);
   };
   const removeAnchor = (key: string) => { setAnchors(list => list.filter(x => x.key !== key)); setPlan(null); };
+  // Changing the type moves the lateness guess with it, unless the user set it.
+  const setAnchorType = (key: string, t: AnchorType) => {
+    setAnchors(list => list.map(a => (a.key === key ? { ...a, type: t, lateOk: a.lateSet ? a.lateOk : defaultLateOk(t) } : a)));
+    setPlan(null);
+  };
+  const setLateOk = (key: string, m: number) => {
+    setAnchors(list => list.map(a => (a.key === key ? { ...a, lateOk: m, lateSet: true } : a)));
+    setPlan(null);
+  };
 
   const addCustom = () => {
     if (!customTitle.trim()) { setAnchorError('Give it a name first — anything works.'); return; }
@@ -288,7 +320,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
         // "Same location" means no travel: don't save it as a travel profile.
         location: a.travel?.sameLocation ? null : a.travel?.label ?? null,
         location_label: a.travel?.sameLocation ? null : a.travel?.label ?? null,
-        max_late_minutes: a.travel?.maxLateMinutes ?? 0,
+        max_late_minutes: a.lateOk,
         location_travel_minutes: a.travel?.sameLocation ? 0 : (a.travel?.totalMinutes ?? 0),
         departure_slots: a.travel?.departureSlots ?? [],
         anchor_type: a.type,
@@ -396,7 +428,10 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
               {anchors.map(a => (
                 <li key={a.key}>
                   <span className="tv-mono tv-plan-anchors__time">{formatTime(a.startISO, timeFormat)}</span>
-                  <span className="tv-serif tv-plan-anchors__title">{a.title}</span>
+                  <span className="tv-plan-anchors__body">
+                    <span className="tv-serif tv-plan-anchors__title">{a.title}</span>
+                    <AnchorDetails a={a} onType={t => setAnchorType(a.key, t)} onLate={m => setLateOk(a.key, m)} />
+                  </span>
                   <button type="button" className="tv-close" aria-label={`remove ${a.title}`} onClick={() => removeAnchor(a.key)}>×</button>
                 </li>
               ))}
@@ -519,7 +554,6 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
           sleep={sleep}
           onWake={setWake}
           onSleep={setSleep}
-          onAnchorType={(key, t) => setAnchors(list => list.map(a => (a.key === key ? { ...a, type: t } : a)))}
           onChangeTravel={i => { setTravelIdx(i); setEditingTravel(true); setStep(2); }}
           plan={plan}
           generating={generating}
@@ -574,7 +608,7 @@ function PlanStep({ label, title, caption, children }: {
   );
 }
 
-export function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAnchorType, onChangeTravel, plan, generating, error, timeFormat, onRetry, onOpen, onBack }: {
+export function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onChangeTravel, plan, generating, error, timeFormat, onRetry, onOpen, onBack }: {
   anchors: PlannedAnchor[];
   onChangeTravel: (index: number) => void;
   day: PlanDay;
@@ -582,7 +616,6 @@ export function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAncho
   sleep: string;
   onWake: (v: string) => void;
   onSleep: (v: string) => void;
-  onAnchorType: (key: string, t: AnchorType) => void;
   plan: DailyPlan | null;
   generating: boolean;
   error: string | null;
@@ -704,19 +737,13 @@ export function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onAncho
       </Card>
 
       <details className="tv-card">
-        <summary className="tv-label" style={{ cursor: 'pointer' }}>adjust · day bounds &amp; anchor type</summary>
+        <summary className="tv-label" style={{ cursor: 'pointer' }}>adjust · day bounds</summary>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginTop: 8 }}>
           <span className="tv-ui-s">woke</span>
           <input type="time" aria-label="wake time" value={wake} onChange={e => onWake(e.target.value)} style={timeInputStyle} />
           <span className="tv-ui-s">sleep</span>
           <input type="time" aria-label="sleep time" value={sleep} onChange={e => onSleep(e.target.value)} style={timeInputStyle} />
         </div>
-        {anchors.map(a => (
-          <div key={a.key} style={{ marginTop: 10 }}>
-            <div className="tv-ui-s" style={{ marginBottom: 4 }}>{a.title} is a…</div>
-            <Seg value={a.type} options={ANCHOR_TYPES} onChange={(v) => onAnchorType(a.key, v as AnchorType)} />
-          </div>
-        ))}
         <div className="tv-actions">
           <Button hint="rebuild" onClick={onRetry}>Rebuild the chain</Button>
         </div>
