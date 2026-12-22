@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Page, Setting, Seg, Card, Button, HelpCard } from '@/components/tv';
+import { SLEEP_CHOICES, hoursBefore, type Rhythm } from '@/lib/rhythm';
 
 type Theme = 'daylight' | 'lamp';
 type Motion = 'full' | 'off';
@@ -16,6 +17,9 @@ export interface Props {
   voice: Voice;
   timeFormat: TimeFormat;
   anchorless: Anchorless;
+  /** Saved rhythm, or a starting point from onboarding. */
+  rhythm?: Rhythm;
+  rhythmSaved?: boolean;
 }
 
 const DONATION_URL = import.meta.env.PUBLIC_DONATION_URL as string | undefined;
@@ -28,7 +32,14 @@ function save(patch: Record<string, unknown>) {
   }).catch(() => {});
 }
 
-export default function SettingsPageContent({ email, theme: initTheme, motion: initMotion, density: initDensity, voice: initVoice, timeFormat: initTimeFormat, anchorless: initAnchorless }: Props) {
+export default function SettingsPageContent({ email, theme: initTheme, motion: initMotion, density: initDensity, voice: initVoice, timeFormat: initTimeFormat, anchorless: initAnchorless, rhythm: initRhythm = { wake: '08:00', hours: 8 }, rhythmSaved = false }: Props) {
+  const [rhythm, setRhythm] = useState<Rhythm>(initRhythm);
+  const [rhythmIsSaved, setRhythmIsSaved] = useState(rhythmSaved);
+  const saveRhythm = (next: Rhythm) => {
+    setRhythm(next);
+    setRhythmIsSaved(true);
+    save({ rhythm: next });
+  };
   const [theme, setTheme] = useState<Theme>(initTheme);
   const [motion, setMotion] = useState<Motion>(initMotion);
   const [density, setDensity] = useState<Density>(initDensity);
@@ -90,6 +101,28 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
           control={
             <Seg value={anchorless} options={[{ value: 'choice', label: 'Ask me' }, { value: 'suggest', label: 'Suggest' }, { value: 'refuse', label: 'Rest' }]}
               onChange={(v) => { setAnchorless(v as Anchorless); save({ anchorless: v }); }} />
+          } />
+      </section>
+
+      <section id="rhythm" aria-label="your rhythm">
+        <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>your rhythm</div>
+        <p className="tv-ui-s" style={{ margin: '0 0 8px' }}>
+          Most adults do best on 7 or more hours, and waking at about the same time each day helps as much as the hours
+          do. Tonight’s suggestion on Today works back from here. It’s a suggestion, never a score.
+        </p>
+
+        <Setting name="Usual wake time" hint="Roughly when you’d like to be up on an ordinary day. A plan can ask for earlier."
+          control={
+            <input type="time" aria-label="usual wake time" className="tv-field__input" value={rhythm.wake}
+              onChange={e => { if (/^\d{2}:\d{2}$/.test(e.target.value)) saveRhythm({ ...rhythm, wake: e.target.value }); }} />
+          } />
+
+        <Setting name="Sleep you need"
+          hint={`Asleep around ${hoursBefore(rhythm.wake, rhythm.hours)} for ${rhythm.wake}.${rhythmIsSaved ? '' : ' Not saved yet: pick one to keep it.'}`}
+          control={
+            <Seg value={String(rhythm.hours)}
+              options={SLEEP_CHOICES.map(h => ({ value: String(h), label: Number.isInteger(h) ? `${h}h` : `${Math.floor(h)}½` }))}
+              onChange={(v) => saveRhythm({ ...rhythm, hours: Number(v) })} />
           } />
       </section>
 

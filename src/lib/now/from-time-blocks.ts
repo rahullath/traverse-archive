@@ -10,7 +10,10 @@
 // slack instead of a block.
 
 import type { TimeBlock } from '@/types/daily-plan';
-import type { Anchor, Step, Tier } from './types';
+import type { Anchor, AnchorKind, Step, Tier } from './types';
+
+const KINDS: AnchorKind[] = ['class', 'seminar', 'workshop', 'appointment', 'other'];
+const isKind = (v: unknown): v is AnchorKind => KINDS.includes(v as AnchorKind);
 
 export interface FromBlocksOptions {
   /** user_preferences.keystone_activity, e.g. "shower". Matched by name. */
@@ -84,6 +87,7 @@ export function inputFromTimeBlocks(
       end: toDate(b.endTime),
       travelMinutes: Math.max(0, travel),
       maxLateMinutes: Math.max(0, maxLate),
+      ...(isKind(b.metadata?.anchor_type) ? { kind: b.metadata!.anchor_type as AnchorKind } : {}),
     });
   }
   const anchorIds = new Set(anchors.map(a => a.id));

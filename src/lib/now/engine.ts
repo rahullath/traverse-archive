@@ -12,6 +12,7 @@ import type {
   AnchorView,
   EnergyState,
   Intention,
+  LateView,
   NowInput,
   NowResult,
   Offer,
@@ -107,6 +108,27 @@ function anchorView(anchor: Anchor, prep: Step[]): AnchorView {
     latestLeave: addMinutes(anchor.start, anchor.maxLateMinutes - anchor.travelMinutes),
     travelMinutes: anchor.travelMinutes,
     soft: !!anchor.soft,
+  };
+}
+
+// ─── late: on time isn't possible, so what does going late look like? ──────
+
+function lateView(now: Date, anchor: Anchor, steps: Step[]): LateView {
+  const leaving = sum(steps.filter(s => s.anchorId === anchor.id && isOpen(s)));
+  const arriveAt = addMinutes(now, leaving + anchor.travelMinutes);
+  const minutesLate = Math.max(0, Math.ceil(minutesBetween(anchor.start, arriveAt)));
+  return {
+    anchorId: anchor.id,
+    title: anchor.title,
+    kind: anchor.kind,
+    start: anchor.start,
+    arriveAt,
+    minutesLate,
+    withinGrace: minutesLate <= anchor.maxLateMinutes,
+    maxLateMinutes: anchor.maxLateMinutes,
+    minutesLeft: Math.max(0, Math.floor(minutesBetween(arriveAt, anchor.end))),
+    atHome: anchor.travelMinutes === 0,
+    started: anchor.start <= now,
   };
 }
 
@@ -249,8 +271,11 @@ export function whatNow(input: NowInput): NowResult {
   const current = anchors.find(a => a.start <= now && now < a.end) ?? null;
   const upcoming = anchors.filter(a => a.start > now);
 
-  // Inside an anchor: nothing to do but be there. Show what comes after.
+  // Inside an anchor: nothing to do but be there. Unless its leaving steps
+  // are still open: then the user may still be at home (overslept, say), and
+  // "nothing else to hold" would be wrong. Show what going late looks like.
   if (current) {
+    const notThereYet = !current.soft && steps.some(s => s.anchorId === current.id && isOpen(s));
     return {
       phase: 'at-anchor',
       next: [],
@@ -260,6 +285,7 @@ export function whatNow(input: NowInput): NowResult {
       later: upcoming.map(a => anchorView(a, prepFor(a, steps, false))),
       slackMinutes: null,
       shortfall: null,
+      late: notThereYet ? lateView(now, current, steps) : null,
       offers: [],
       roomMinutes: 0,
       ...day,
@@ -275,6 +301,7 @@ export function whatNow(input: NowInput): NowResult {
     const prep = prepFor(target, steps, true);
     const av = anchorView(target, prep);
     const slack = Math.floor(minutesBetween(now, av.startBy));
+    const shortfall = computeShortfall(now, prep, av.latestLeave);
     const room = slack - OFFER_MARGIN;
     return {
       phase: 'toward-anchor',
@@ -284,7 +311,9 @@ export function whatNow(input: NowInput): NowResult {
       anchor: av,
       later: upcoming.slice(1).map(a => anchorView(a, prepFor(a, steps, false))),
       slackMinutes: slack,
-      shortfall: computeShortfall(now, prep, av.latestLeave),
+      shortfall,
+      // Even with everything but the keystone gone, it won't be on time.
+      late: shortfall && !shortfall.fixableAtAll ? lateView(now, target, steps) : null,
       offers: pickOffers(intentions, room, now, state),
       roomMinutes: Math.max(0, room),
       ...day,
@@ -308,6 +337,7 @@ export function whatNow(input: NowInput): NowResult {
     later: [],
     slackMinutes: null,
     shortfall: null,
+    late: null,
     offers: pickOffers(intentions, room, now, state),
     roomMinutes: Math.max(0, room),
     ...day,

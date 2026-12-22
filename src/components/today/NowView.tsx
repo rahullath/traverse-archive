@@ -4,8 +4,8 @@
 // Built on the tv/ primitives and classes — no new visual language.
 
 import React, { useMemo, useState } from 'react';
-import type { Intention, NowResult, ResetAnswer, StepView, StoredIntention, Suggestion } from '@/lib/now';
-import { fmtDuration, UNSTICK_STEPS, inputFromTimeBlocks, fmtHours, type Tonight } from '@/lib/now';
+import type { Intention, LateView, NowResult, ResetAnswer, StepView, StoredIntention, Suggestion } from '@/lib/now';
+import { fmtDuration, UNSTICK_STEPS, inputFromTimeBlocks, fmtHours, type Tonight, type WakeTarget } from '@/lib/now';
 import type { TimeBlock } from '@/types/daily-plan';
 import { formatTime, type TimeFormat } from '@/lib/copy/time';
 import { Seg, HelpQuiet } from '@/components/tv';
@@ -37,6 +37,68 @@ function StepRow({ step, onDone, onSkip, onSmall }: { step: StepView; onDone: ()
   );
 }
 
+// ─── Going late ───────────────────────────────────────────────────────────────
+//
+// On time isn't possible, or it started and you're not there. What helps
+// depends on what it is: an appointment would rather be told, a class still
+// counts late, a call can be joined quietly. Never a verdict.
+
+export function lateAdvice(late: LateView): string {
+  if (late.withinGrace && late.minutesLate > 0) {
+    return `That’s within the ${late.maxLateMinutes} min you said is fine for this. Go as you are.`;
+  }
+  switch (late.kind) {
+    case 'appointment':
+      return 'Message or call them now. Most places would rather move it than lose the slot, and some charge for missed ones.';
+    case 'class':
+    case 'seminar':
+    case 'workshop':
+      return late.minutesLeft >= 20
+        ? `Going late still counts: about ${late.minutesLeft} min of it left when you’d get there.`
+        : 'Ask someone for the notes, or see if there’s a recording.';
+    default:
+      if (late.atHome) {
+        return late.minutesLeft >= 10
+          ? 'Join late. On a call, you can slip in quietly.'
+          : 'It’s nearly over. A quick message is enough if it matters.';
+      }
+      return late.minutesLeft >= 15
+        ? 'Going late is often fine. A quick message saying you’re on your way helps.'
+        : 'Let them know you can’t make it today. That’s allowed.';
+  }
+}
+
+function LateNote({ late, timeFormat, onThere, onNotGoing }: {
+  late: LateView;
+  timeFormat: TimeFormat;
+  onThere?: (anchorId: string) => void;
+  onNotGoing?: (anchorId: string) => void;
+}) {
+  const t = (d: Date) => formatTime(d, timeFormat);
+  return (
+    <div className="tv-now-steps" role="group" aria-label="going late">
+      <p className="tv-ui" style={{ margin: 0 }}>
+        {late.minutesLeft > 0
+          ? <>Leaving now, you’d get there around <strong>{t(late.arriveAt)}</strong>{late.minutesLate > 0 ? `, ${late.minutesLate} min in` : ''}.</>
+          : <>Leaving now, you’d get there after it ends.</>}
+      </p>
+      <p className="tv-ui-s" style={{ margin: '4px 0 8px' }}>{lateAdvice(late)}</p>
+      <div className="tv-actions">
+        {late.started && onThere && (
+          <button className="tv-btn tv-btn--quiet" onClick={() => onThere(late.anchorId)}>
+            <span>I’m there</span><span className="tv-btn__hint">✓</span>
+          </button>
+        )}
+        {onNotGoing && (
+          <button className="tv-btn tv-btn--quiet" onClick={() => onNotGoing(late.anchorId)}>
+            <span>Not going today</span><span className="tv-btn__hint">that’s allowed</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── The card ─────────────────────────────────────────────────────────────────
 
 export function NowCard({
@@ -47,6 +109,8 @@ export function NowCard({
   onOpenChooser,
   onSmall,
   onChainAnswer,
+  onThere,
+  onNotGoing,
   wakeAt,
   upAt,
   onUp,
@@ -59,6 +123,10 @@ export function NowCard({
   onSmall?: (id: string) => void;
   /** "You've been up a while": done already, partly, or just got up. */
   onChainAnswer?: (answer: 'done' | 'some' | 'just-up') => void;
+  /** It started and the user is there: the leaving steps are done. */
+  onThere?: (anchorId: string) => void;
+  /** Not going to this anchor today. */
+  onNotGoing?: (anchorId: string) => void;
   onOpenChooser: () => void;
   wakeAt?: Date;
   upAt?: Date;
@@ -76,7 +144,11 @@ export function NowCard({
   let display: React.ReactNode = null;
   let prose: React.ReactNode = null;
 
-  if (result.phase === 'at-anchor' && anchor) {
+  if (result.phase === 'at-anchor' && anchor && result.late) {
+    label = `now · ${anchor.title} · started ${t(anchor.start)}`;
+    display = <>{anchor.title} started at {t(anchor.start)}.</>;
+    prose = <>If you’re there, nothing else to hold. If you’re not, that happens. Here’s what going late looks like.</>;
+  } else if (result.phase === 'at-anchor' && anchor) {
     label = 'now';
     display = <>At {anchor.title}.</>;
     prose = <>Until {t(anchor.end)}. Nothing else to hold right now.</>;
@@ -108,7 +180,15 @@ export function NowCard({
   } else if (result.phase === 'toward-anchor' && anchor && slack !== null) {
     const travel = anchor.travelMinutes > 0;
     label = `${anchor.soft ? 'chosen' : 'next'} · ${anchor.title} · ${t(anchor.start)}`;
-    if (shortfall) {
+    if (shortfall && result.late && !result.late.withinGrace) {
+      display = <>{anchor.title} at {t(anchor.start)}.</>;
+      prose = (
+        <>
+          On time isn’t possible now. That’s time, not you.{' '}
+          <button className="tv-inline-link" onClick={onOpenChooser}>Shrink or skip what’s left →</button>
+        </>
+      );
+    } else if (shortfall) {
       display = travel ? <>Leave by {t(anchor.leaveBy)}.</> : <>{anchor.title} at {t(anchor.start)}.</>;
       prose = (
         <>
@@ -160,6 +240,9 @@ export function NowCard({
             <span>I’m up</span><span className="tv-btn__hint">{formatTime(new Date(), timeFormat)}</span>
           </button>
         </div>
+      )}
+      {result.late && !asking && (result.late.started || !result.late.withinGrace) && (
+        <LateNote late={result.late} timeFormat={timeFormat} onThere={onThere} onNotGoing={onNotGoing} />
       )}
       {asking && (
         <div className="tv-now-steps" role="group" aria-label="is the getting-ready part done">
@@ -715,51 +798,74 @@ export function IntentionsEditor({
 // what that time gives you; after it, what's still possible. Never late,
 // never missed.
 
-export function TonightCard({ night, timeFormat }: { night: Tonight; timeFormat: TimeFormat }) {
+export function TonightCard({ night, target, timeFormat, rhythmSet = true }: {
+  night: Tonight;
+  target: WakeTarget;
+  timeFormat: TimeFormat;
+  /** False until the user has set their rhythm: offer it, once, quietly. */
+  rhythmSet?: boolean;
+}) {
   const t = (d: Date) => formatTime(d, timeFormat);
-  const wake = <strong>{t(night.wakeBy)}</strong>;
+  const wake = <strong>{t(target.at)}</strong>;
+  const yours = target.source === 'plan' ? 'as planned' : 'your usual';
+  // Why this wake time, in one sentence.
+  const lead =
+    target.mode === 'usual' ? <>Your usual wake time is {wake}.</>
+    : target.mode === 'room' ? <>Up around {wake}, {yours}. {target.title} needs you up by {t(target.needBy!)}, so there’s room.</>
+    : target.mode === 'earlier' ? <>Up by {wake} for {target.title}, earlier than usual.</>
+    : <>Up by {wake} for {target.title}.</>;
   let line: React.ReactNode;
   let small: React.ReactNode = null;
   switch (night.phase) {
     case 'later':
-      line = <>Up by {wake}. Asleep around <strong>{t(night.bedtime)}</strong> gives you {fmtHours(night.hours)}.</>;
+      line = <>Asleep around <strong>{t(night.bedtime)}</strong> gives you {fmtHours(night.hours)}.</>;
       small = <>Winding down from about {t(night.windDownAt)} makes it easier. Only if you want to.</>;
       break;
     case 'wind-down':
-      line = <>A good time to start winding down. Asleep around <strong>{t(night.bedtime)}</strong> gives you {fmtHours(night.hours)} before {wake}.</>;
+      line = <>A good time to start winding down: asleep around <strong>{t(night.bedtime)}</strong> gives you {fmtHours(night.hours)}.</>;
       small = <>First: phone on charge, lights low.</>;
       break;
     case 'still-enough':
-      line = <>Asleep in the next half hour still gives you {fmtHours(night.hoursIfNow)} before {wake}.</>;
+      line = <>Asleep in the next half hour still gives you {fmtHours(night.hoursIfNow)}.</>;
       small = <>First: phone on charge, lights low.</>;
       break;
     case 'short':
-      line = <>Asleep soon still gives you {fmtHours(night.hoursIfNow)} before {wake}.</>;
+      line = <>Asleep soon still gives you {fmtHours(night.hoursIfNow)}.</>;
       small = <>Tomorrow, the small versions are there if you need them.</>;
       break;
     default:
-      line = <>Any sleep helps. Up by {wake}.</>;
+      line = <>Any sleep helps.</>;
       small = <>Tomorrow, take the small versions and go easy.</>;
   }
   return (
     <section className="tv-card" aria-label="tonight">
       <div className="tv-label">tonight</div>
-      <p className="tv-prose" style={{ margin: 0 }}>{line}</p>
+      <p className="tv-prose" style={{ margin: 0 }}>{lead} {line}</p>
       {small && <p className="tv-ui-s" style={{ margin: '6px 0 0' }}>{small}</p>}
+      {!rhythmSet && (
+        <p className="tv-ui-s" style={{ margin: '6px 0 0' }}>
+          <a className="tv-inline-link" href="/settings#rhythm">Set your usual wake time and how much sleep you need</a>
+        </p>
+      )}
     </section>
   );
 }
 
-/** When tomorrow's plan needs you up: its chain start, else an hour before leaving. */
-export function wakeByFor(blocks: TimeBlock[]): Date | null {
-  const chain = blocks
-    .filter(b => b.metadata?.role?.type !== 'anchor' && b.activityType !== 'travel' && b.metadata?.role?.type !== 'recovery')
-    .map(b => new Date(b.startTime));
-  if (chain.length) return new Date(Math.min(...chain.map(d => d.getTime())));
+/**
+ * When a plan needs you up, and for what: its chain start, else an hour
+ * before leaving for the first anchor. Null when it has no anchors.
+ */
+export function needFor(blocks: TimeBlock[]): { by: Date; title: string } | null {
   const { anchors } = inputFromTimeBlocks(blocks);
   if (!anchors.length) return null;
-  const a = anchors[0];
-  return new Date(a.start.getTime() - (a.travelMinutes + 60) * 60_000);
+  const first = anchors[0];
+  const chain = blocks
+    .filter(b => b.metadata?.role?.type !== 'anchor' && b.activityType !== 'travel' && b.metadata?.role?.type !== 'recovery')
+    .map(b => new Date(b.startTime).getTime());
+  const by = chain.length
+    ? new Date(Math.min(...chain))
+    : new Date(first.start.getTime() - (first.travelMinutes + 60) * 60_000);
+  return { by, title: first.title };
 }
 
 export function TomorrowCard({ blocks, timeFormat }: { blocks: TimeBlock[]; timeFormat: TimeFormat }) {

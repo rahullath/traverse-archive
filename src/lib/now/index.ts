@@ -5,4 +5,4 @@ export * from './local-store';
 export { stepsFromRoutine, ROUTINE_STEP_PREFIX } from './from-routine';
 export { suggest, UNSTICK_STEPS, defaultFirstStep } from './suggest';
 export { sunsetOn } from './daylight';
-export { tonight, sleepHours, fmtHours, WIND_DOWN_MINUTES, type Tonight, type TonightPhase } from './sleep';
+export { tonight, sleepHours, fmtHours, wakeTarget, WIND_DOWN_MINUTES, type Tonight, type TonightPhase, type WakeTarget } from './sleep';

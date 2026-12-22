@@ -64,3 +64,36 @@ export function tonight(now: Date, wakeBy: Date, hours = 8): Tonight | null {
 }
 
 export const fmtHours = (h: number) => (Number.isInteger(h) ? `${h} hours` : `${Math.floor(h)}½ hours`);
+
+/**
+ * When to be up tomorrow, and why. The usual (or planned) wake time is the
+ * target: a steady wake time is half the point. An anchor only moves it when
+ * it needs you up earlier than that; a later anchor just means there's room.
+ */
+export interface WakeTarget {
+  at: Date;
+  /**
+   * usual: no plan, your usual time. room: your usual (or planned) time, and
+   * tomorrow's first thing needs you later. earlier: tomorrow needs you up
+   * before your usual time. needs: no usual time known, tomorrow needs you.
+   */
+  mode: 'usual' | 'room' | 'earlier' | 'needs';
+  /** Where `at` came from when it isn't a need: the plan or the usual time. */
+  source?: 'plan' | 'usual';
+  /** What needs you up, and by when. */
+  title?: string;
+  needBy?: Date;
+}
+
+export function wakeTarget(opts: { needBy?: Date | null; title?: string; planned?: Date | null; usual?: Date | null }): WakeTarget | null {
+  const base = opts.planned ?? opts.usual ?? null;
+  const source = opts.planned ? 'plan' : 'usual';
+  const need = opts.needBy ?? null;
+  if (need && (!base || need < base)) {
+    return { at: need, mode: base ? 'earlier' : 'needs', title: opts.title, needBy: need };
+  }
+  if (!base) return null;
+  return need
+    ? { at: base, mode: 'room', source, title: opts.title, needBy: need }
+    : { at: base, mode: 'usual', source };
+}
