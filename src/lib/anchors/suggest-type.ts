@@ -15,3 +15,15 @@ export function suggestAnchorType(title: string): AnchorType {
   if (has(c.appointmentKeywords)) return "appointment";
   return "other";
 }
+
+/**
+ * How late is fine, guessed from the kind of thing, until the user says.
+ * An appointment slot is strict; a class or a call can be joined late.
+ */
+export function defaultLateOk(type: AnchorType): number {
+  if (type === "appointment") return 0;
+  if (type === "class" || type === "seminar" || type === "workshop") return 10;
+  return 5;
+}
+
+export const LATE_OK_CHOICES = [0, 5, 10, 15, 30] as const;

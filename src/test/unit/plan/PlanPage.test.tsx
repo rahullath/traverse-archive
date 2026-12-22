@@ -48,6 +48,15 @@ describe("PlanPage", () => {
     addAnchor("NHS Teams", "10:00");
     addAnchor("TLScontact", "12:45");
     expect(screen.getByRole("list", { name: "anchors for tomorrow" }).querySelectorAll("li")).toHaveLength(2);
+    // Type and lateness sit on each row, pre-filled; change them only if the guess is wrong.
+    expect((screen.getByLabelText("TLScontact: what kind") as HTMLSelectElement).value).toBe("other");
+    expect((screen.getByLabelText("TLScontact: how late is ok") as HTMLSelectElement).value).toBe("5");
+    fireEvent.change(screen.getByLabelText("TLScontact: what kind"), { target: { value: "appointment" } });
+    expect((screen.getByLabelText("TLScontact: how late is ok") as HTMLSelectElement).value).toBe("0");
+    fireEvent.change(screen.getByLabelText("NHS Teams: how late is ok"), { target: { value: "15" } });
+    fireEvent.change(screen.getByLabelText("NHS Teams: what kind"), { target: { value: "class" } });
+    // The user's own choice stays when the type changes.
+    expect((screen.getByLabelText("NHS Teams: how late is ok") as HTMLSelectElement).value).toBe("15");
     fireEvent.click(screen.getByText("Continue with 2 anchors"));
     fireEvent.click(screen.getByText("A bit foggy."));
 
@@ -69,6 +78,7 @@ describe("PlanPage", () => {
       ["NHS Teams", null, 0],
       ["TLScontact", "City Centre", 30],
     ]);
+    expect(body.manualAnchors.map((a: any) => [a.anchor_type, a.max_late_minutes])).toEqual([["class", 15], ["appointment", 0]]);
     expect(new Date(body.wakeTime).getDate()).toBe(tomorrow.getDate());
     expect(new Date(body.wakeTime).getHours()).toBe(8);
     // 00:00 sleep rolls over to after wake
@@ -84,12 +94,6 @@ describe("PlanPage", () => {
     await waitFor(() => expect(generateBodies).toHaveLength(2));
     expect(generateBodies[1].manualAnchors[0].location_label).toBeNull();
     expect(generateBodies[1].manualAnchors[1].location_label).toBeNull();
-
-    // Adjusting one anchor's type and rebuilding sends the new value
-    fireEvent.click(screen.getAllByText("Class")[1]);
-    fireEvent.click(screen.getByText("Rebuild the chain"));
-    await waitFor(() => expect(generateBodies).toHaveLength(3));
-    expect(generateBodies[2].manualAnchors[1].anchor_type).toBe("class");
   });
 
   it("an anchor can be removed, and switching day starts the list over", () => {
