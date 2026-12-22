@@ -52,7 +52,22 @@ export class ServerAuth {
     this.supabase = createServerClient(cookies);
   }
 
-  async getUser(): Promise<User | null> {
+  // One request asks once: middleware, the page and its helpers share these.
+  private userPromise: Promise<User | null> | null = null;
+  private prefsPromises = new Map<string, Promise<any>>();
+
+  getUser(): Promise<User | null> {
+    if (!this.userPromise) {
+      this.userPromise = this.fetchUser().then((user) => {
+        // A miss isn't kept: a sign-in later in the same request must see the user.
+        if (!user) this.userPromise = null;
+        return user;
+      });
+    }
+    return this.userPromise;
+  }
+
+  private async fetchUser(): Promise<User | null> {
     try {
       const {
         data: { user },
@@ -69,7 +84,6 @@ export class ServerAuth {
         return null;
       }
 
-      console.log("✅ Server found user:", user.email);
       return user;
     } catch (error) {
       console.error("Server auth exception:", error);
@@ -85,7 +99,22 @@ export class ServerAuth {
     return user;
   }
 
-  async getUserPreferences(userId: string) {
+  getUserPreferences(userId: string): Promise<any> {
+    let p = this.prefsPromises.get(userId);
+    if (!p) {
+      p = this.fetchUserPreferences(userId);
+      this.prefsPromises.set(userId, p);
+    }
+    return p;
+  }
+
+  /** Forget cached preferences after writing them in this request. */
+  forgetPreferences(userId?: string) {
+    if (userId) this.prefsPromises.delete(userId);
+    else this.prefsPromises.clear();
+  }
+
+  private async fetchUserPreferences(userId: string) {
     try {
       const { data, error } = await this.supabase
         .from("user_preferences")
@@ -107,6 +136,7 @@ export class ServerAuth {
   }
 
   async createDefaultPreferences(userId: string, userEmail?: string) {
+    this.forgetPreferences(userId);
     try {
       console.log("🔧 Creating default preferences for new user:", userId);
 
@@ -397,6 +427,16 @@ export class ServerAuth {
   }
 }
 
+// Astro hands middleware and the page the same cookies object for a request,
+// so keying on it gives one ServerAuth (and one user lookup) per request.
+const perRequest = new WeakMap<object, ServerAuth>();
+
 export function createServerAuth(cookies: any) {
-  return new ServerAuth(cookies);
+  if (!cookies || typeof cookies !== "object") return new ServerAuth(cookies);
+  let auth = perRequest.get(cookies);
+  if (!auth) {
+    auth = new ServerAuth(cookies);
+    perRequest.set(cookies, auth);
+  }
+  return auth;
 }

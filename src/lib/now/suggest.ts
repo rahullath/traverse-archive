@@ -2,7 +2,7 @@
 //
 // Behavioural activation: action comes before motivation, so what's offered
 // is small, concrete and startable. Choice overload: one at a time, with
-// "something else" to move down the list. Basics (food, outside, one surface)
+// "something else" to move down the list. Basics (food, outside, a desk or table)
 // are there because they help almost anyone get unstuck, and so someone with
 // no intentions written down still gets something real.
 
@@ -125,10 +125,10 @@ function basics(ctx: Context): Scored[] {
   }
   out.push({
     id: 'basic:surface',
-    title: 'Reset one surface',
-    firstStep: 'Pick one surface. Put five things where they go.',
+    title: 'Clear your desk or table',
+    firstStep: 'Or whichever spot you’ll use next. Put five things back where they live.',
     minutes: 10,
-    reason: 'small, and it shows',
+    reason: 'small, and you’ll see it every time you sit there',
     score: (messy ? 3.5 : 0.5) + (low ? 0.5 : 0),
   });
 

@@ -31,5 +31,5 @@ const sleepDefault = rhythm.sleep;
 ---
 
 <Layout title="traverse — today">
-  <TodayPageContent client:load voice={voice} theme={theme} density={density} motion={motion} timeFormat={timeFormat} wakeDefault={wakeDefault} sleepDefault={sleepDefault} sleepNeed={rhythm.hours} rhythmSet={rhythm.set} />
+  <TodayPageContent client:load voice={voice} theme={theme} density={density} motion={motion} timeFormat={timeFormat} wakeDefault={wakeDefault} sleepDefault={sleepDefault} sleepNeed={rhythm.hours} rhythmSet={rhythm.set} userKey={user.id} />
 </Layout>
