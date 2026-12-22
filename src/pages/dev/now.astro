@@ -1,6 +1,7 @@
 ---
 /* Dev-only preview of Today with fixture data, no Supabase needed.
-   Scenarios: /dev/now?s=free, short, two, open, at, done (chain done, anchor later), rot (chain done, nothing fixed) */
+   Scenarios: /dev/now?s=free, short, two, open, at, done (chain done, anchor later), rot (chain done, nothing fixed: space/body check),
+   late (up since 5 hours ago, chain planned before an afternoon anchor) */
 import TodayPage from '../../components/today/TodayPageContent';
 if (import.meta.env.PROD) return Astro.redirect('/');
 ---
@@ -45,11 +46,13 @@ if (import.meta.env.PROD) return Astro.redirect('/');
               step('gate2', 'Exit gate', 400, 5, true, 'gp', 'exit-gate'), ...anchor('gp', 'GP appointment', 430, 30, 20)],
         at: [...anchor('lec', 'Lecture', -20, 90, 40), ...anchor('gp', 'GP appointment', 200, 30, 20)],
         done: [...chain('lec', 150).map(b => ({ ...b, status: 'completed' })), ...anchor('lec', 'Lecture', 260, 120, 40)],
+        late: [...chain('rg', 30), ...anchor('rg', 'Reading group', 110, 90, 0)],
       };
       const p0 = (n) => String(n).padStart(2, '0');
       const d0 = new Date();
       const todayKey = d0.getFullYear() + '-' + p0(d0.getMonth() + 1) + '-' + p0(d0.getDate());
       if (s === 'rot') localStorage.setItem('traverse.today', JSON.stringify({ v: 1, date: todayKey, done: ['routine:cat', 'routine:shower', 'routine:eat'] }));
+      if (s === 'late') localStorage.setItem('traverse.today', JSON.stringify({ v: 1, date: todayKey, upAt: inMin(-300) }));
       const blocks = plans[s];
       const monday = new Date(); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
       const p = (n) => String(n).padStart(2, '0');
@@ -64,7 +67,7 @@ if (import.meta.env.PROD) return Astro.redirect('/');
       const real = window.fetch.bind(window);
       window.fetch = (url, init) => {
         const u = String(url);
-        if (u === '/api/daily-plan/mirror') {
+        if (u.startsWith('/api/daily-plan/mirror')) {
           return Promise.resolve(blocks
             ? new Response(JSON.stringify({ keystone: 'shower', show_state_prompt: false, time_blocks: blocks, timing_signals: [], runway: null, triage_state: { active: false } }), { status: 200 })
             : new Response('{}', { status: 404 }));

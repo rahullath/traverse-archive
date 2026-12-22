@@ -3,7 +3,7 @@
 // chose for today. Nothing here is sent to the server. Server sync can come
 // later, opt-in, if people want it across devices.
 
-import type { EnergyState, Intention } from './types';
+import type { EnergyState, Intention, ResetAnswer } from './types';
 
 export type StoredIntention = Omit<Intention, 'doneThisWeek'>;
 
@@ -30,6 +30,10 @@ interface TodayDoc {
   stuck?: { at: string; step: number };
   /** The user closed the day in the app. */
   ended?: boolean;
+  /** "You've been up a while": the getting-ready part is done, or partly. */
+  chain?: 'done' | 'some';
+  /** Today's space/body check. */
+  reset?: ResetAnswer;
 }
 
 const INTENTIONS_KEY = 'traverse.intentions';
@@ -110,6 +114,8 @@ export function loadToday(now = new Date()): {
   done: string[];
   skipped: string[];
   small: string[];
+  chain?: 'done' | 'some';
+  reset?: ResetAnswer;
   upAt?: Date;
   stuck?: { at: Date; step: number };
   ended: boolean;
@@ -119,6 +125,8 @@ export function loadToday(now = new Date()): {
     done: doc.done ?? [],
     skipped: doc.skipped ?? [],
     small: doc.small ?? [],
+    chain: doc.chain,
+    reset: doc.reset,
     upAt: doc.upAt ? new Date(doc.upAt) : undefined,
     ended: doc.ended === true,
     stuck: doc.stuck ? { at: new Date(doc.stuck.at), step: doc.stuck.step } : undefined,
@@ -150,6 +158,14 @@ export function markTodayStep(stepId: string, status: 'done' | 'skipped', now = 
 export function markSmall(stepIds: string[], now = new Date()) {
   const doc = todayDoc(now);
   write(TODAY_KEY, { ...doc, small: [...new Set([...(doc.small ?? []), ...stepIds])] });
+}
+
+export function saveChainAnswer(answer: 'done' | 'some', now = new Date()) {
+  write(TODAY_KEY, { ...todayDoc(now), chain: answer });
+}
+
+export function saveReset(answer: ResetAnswer, now = new Date()) {
+  write(TODAY_KEY, { ...todayDoc(now), reset: answer });
 }
 
 export function markUp(at: Date | null, now = new Date()) {

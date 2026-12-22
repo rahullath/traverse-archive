@@ -6,7 +6,7 @@
 // are there because they help almost anyone get unstuck, and so someone with
 // no intentions written down still gets something real.
 
-import type { EnergyState, Intention, Suggestion, TimeOfDay } from './types';
+import type { EnergyState, Intention, ResetAnswer, Suggestion, TimeOfDay } from './types';
 
 const MIN = 60_000;
 const MAX_SUGGESTIONS = 5;
@@ -19,6 +19,8 @@ interface Context {
   stuck?: boolean;
   daylightEnd?: Date;
   timeOfDay: TimeOfDay;
+  /** The user's own read on their space and themselves today. */
+  reset?: ResetAnswer;
 }
 
 interface Scored extends Suggestion {
@@ -79,14 +81,58 @@ function basics(ctx: Context): Scored[] {
     });
   }
 
+  const messy = ctx.reset?.space === 'messy';
+  const grimy = ctx.reset?.body === 'grimy';
+
+  // The chores that, left alone, make you feel like a mess, and once done
+  // make you feel human. Only offered when the user says the space feels
+  // messy: if it feels fine, it is fine.
+  if (messy) {
+    out.push({
+      id: 'basic:rubbish',
+      title: 'Take the rubbish out',
+      firstStep: 'Tie up the bag and carry it to the bin.',
+      minutes: 5,
+      reason: 'you said the space feels messy',
+      score: 4.5,
+    });
+    out.push({
+      id: 'basic:room',
+      title: 'Ten-minute reset',
+      firstStep: 'Get a bag. Rubbish goes in first, then dishes to the sink.',
+      minutes: 10,
+      reason: 'just the room you’re in',
+      score: 4.2,
+    });
+  }
   out.push({
     id: 'basic:surface',
     title: 'Reset one surface',
     firstStep: 'Pick one surface. Put five things where they go.',
     minutes: 10,
     reason: 'small, and it shows',
-    score: 0.5 + (low ? 0.5 : 0),
+    score: (messy ? 3.5 : 0.5) + (low ? 0.5 : 0),
   });
+
+  if (grimy) {
+    // A tidy room, then a shower, is a good order: you come out fresh into it.
+    out.push({
+      id: 'basic:shower',
+      title: 'Shower',
+      firstStep: 'Turn the water on and let it warm up.',
+      minutes: 20,
+      reason: messy ? 'after the reset, so you come out fresh into it' : 'you said you feel grimy',
+      score: (messy ? 4 : 4.6) - (low ? 1 : 0),
+    });
+    out.push({
+      id: 'basic:face',
+      title: 'Wash your face',
+      firstStep: 'Cold water, both hands, three splashes.',
+      minutes: 3,
+      reason: 'if a shower is too much right now',
+      score: (messy ? 3.8 : 4.4) + (low ? 0.5 : 0),
+    });
+  }
 
   return out;
 }
@@ -117,7 +163,11 @@ function fromIntentions(intentions: Intention[], ctx: Context): Scored[] {
 
 /** Best first. Nothing that doesn't fit the room. */
 export function suggest(intentions: Intention[], ctx: Context): Suggestion[] {
-  return [...fromIntentions(intentions, ctx), ...basics(ctx)]
+  // What the user said about their space and body comes first: it's what
+  // they told us matters right now.
+  const said = !!(ctx.reset?.space === 'messy' || ctx.reset?.body === 'grimy');
+  const intents = fromIntentions(intentions, ctx).map(s => (said ? { ...s, score: Math.min(s.score, 3.4) } : s));
+  return [...intents, ...basics(ctx)]
     .filter(s => s.minutes <= ctx.room)
     .sort((a, b) => b.score - a.score || a.minutes - b.minutes)
     .slice(0, MAX_SUGGESTIONS)

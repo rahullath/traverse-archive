@@ -89,6 +89,22 @@ export interface NowInput {
   stuck?: boolean;
   /** Sunset today, if the user shared a rough location. */
   daylightEnd?: Date;
+  /**
+   * The user answered "you've been up a while, is the getting-ready part
+   * done?" with "some of it": show the chain as it is, don't ask again.
+   */
+  chainAnswered?: boolean;
+  /**
+   * Today's answer to "how's your space, how do you feel?". Undefined means
+   * not asked yet. Answers only change what's suggested in free time.
+   */
+  reset?: ResetAnswer;
+}
+
+/** How the room and the person feel, in the user's own judgement. */
+export interface ResetAnswer {
+  space?: 'fine' | 'messy';
+  body?: 'fresh' | 'grimy';
 }
 
 /**
@@ -192,6 +208,14 @@ export interface NowResult {
   chainDone: boolean;
   /** It's before the user's wake time and they haven't said they're up. */
   beforeWake: boolean;
+  /**
+   * The user has been up for hours and hasn't touched the chain: ask whether
+   * the getting-ready part is done already, instead of asking them to brush
+   * their teeth at 3pm because an anchor is coming.
+   */
+  askChain: boolean;
+  /** There's real free time and today's space/body check hasn't been answered. */
+  askReset: boolean;
   /**
    * Things to do with free time, best first. The UI shows one at a time,
    * with "something else" to move down the list. Empty when there's no room.

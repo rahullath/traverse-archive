@@ -225,6 +225,11 @@ describe("TodayPage — open day", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 404 }))));
     render(<TodayPage voice="plain" />);
     expect(await screen.findByText("Nothing fixed today.")).toBeTruthy();
+    // Free time starts with the user's own read on their space and themselves.
+    const check = within(await screen.findByRole("region", { name: "space and body" }));
+    fireEvent.click(check.getByText("Feels fine"));
+    fireEvent.click(check.getByText("Feel fresh"));
+    expect(JSON.parse(localStorage.getItem("traverse.today")!).reset).toEqual({ space: "fine", body: "fresh" });
     const one = within(await screen.findByRole("region", { name: "one thing" }));
     expect(one.getByText("Tidy one surface")).toBeTruthy();
     expect(one.getByText("Clear the desk.")).toBeTruthy();
@@ -341,5 +346,36 @@ describe("TodayPage — open day", () => {
     fireEvent.click(screen.getAllByText("done")[1]); // shower
     expect(await screen.findByText("Skincare")).toBeTruthy();
     expect(JSON.parse(localStorage.getItem("traverse.today")!).done).toEqual(["routine:shower"]);
+  });
+});
+
+describe("TodayPage — an afternoon anchor on a day you've been up since 8", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 22, 14, 30));
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
+
+  const t = (h: number, m = 0) => new Date(2026, 11, 22, h, m).toISOString();
+  const blocks = [
+    { id: "teeth", planId: "p", activityName: "Brush teeth", activityType: "routine", isFixed: true, sequenceOrder: 1, status: "pending", startTime: t(15, 13), endTime: t(15, 18), metadata: { role: { type: "chain-step", required: true }, anchor_id: "rg", commitment_envelope: { envelope_id: "e", envelope_type: "prep" } } },
+    { id: "shower", planId: "p", activityName: "Shower", activityType: "routine", isFixed: true, sequenceOrder: 2, status: "pending", startTime: t(15, 43), endTime: t(15, 58), metadata: { role: { type: "chain-step", required: true }, anchor_id: "rg", step_tier: "keystone", commitment_envelope: { envelope_id: "e", envelope_type: "prep" } } },
+    { id: "gate", planId: "p", activityName: "Ready for Reading group", activityType: "routine", isFixed: true, sequenceOrder: 3, status: "pending", startTime: t(16, 8), endTime: t(16, 10), metadata: { role: { type: "exit-gate", required: true }, anchor_id: "rg", commitment_envelope: { envelope_id: "e", envelope_type: "prep" } } },
+    { id: "rg", planId: "p", activityName: "Reading group", activityType: "commitment", isFixed: true, sequenceOrder: 4, status: "pending", startTime: t(16, 30), endTime: t(18), activityId: "rg", metadata: { role: { type: "anchor", required: true }, anchor_id: "rg", timing_signals: { travel_duration_minutes: 0 } } },
+  ];
+
+  it("asks whether getting ready is done instead of asking for teeth at 14:30; \"already done\" leaves only the call", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) =>
+      Promise.resolve(isTodayMirror(url)
+        ? new Response(JSON.stringify({ time_blocks: blocks, show_state_prompt: false, triage_state: {}, plan_wake_time: t(8) }), { status: 200 })
+        : new Response("{}", { status: 404 }))));
+    render(<TodayPage voice="plain" wakeDefault="08:00" sleepDefault="23:00" />);
+    expect(await screen.findByText(/You’ve been up a while/)).toBeTruthy();
+    const card = within(screen.getByRole("region", { name: "what now" }));
+    expect(card.queryByText("done")).toBeNull(); // no step rows while asking
+    fireEvent.click(card.getByText("Already done"));
+    expect(JSON.parse(localStorage.getItem("traverse.today")!).chain).toBe("done");
+    expect(await card.findByText("Ready for Reading group")).toBeTruthy();
+    expect(card.queryByText("Brush teeth")).toBeNull();
   });
 });
