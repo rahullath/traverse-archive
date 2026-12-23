@@ -5,7 +5,6 @@
 
 @import "./mobile.css";
 @import "./accessibility.css";
-@import "./forms-dark-theme-fix.css";
 @import "./tokens.css";
 
 @layer base {

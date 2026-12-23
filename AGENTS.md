@@ -91,7 +91,11 @@ traverse is donation-funded. There is no trial, subscription or paywall, and acc
 
 ### Site address
 
-Never hard-code a domain. Use `siteOrigin()` / `siteUrl()` from `src/lib/site.ts`; `PUBLIC_SITE_URL` pins it, otherwise the request origin is used. Sitemap, robots.txt and llms.txt are generated (`src/pages/sitemap.xml.ts`, `robots.txt.ts`, `llms.txt.ts`) from `PUBLIC_PAGES` in `src/lib/site.ts`; every other page gets `noindex`. Public pages (home, about, clinical, compare, no-streaks, support) share `components/site/PublicFooter.astro`, so a new public page goes in `PUBLIC_PAGES`, the route classifier's public list, the footer and llms.txt.
+Never hard-code a domain. Use `siteOrigin()` / `siteUrl()` from `src/lib/site.ts`; `PUBLIC_SITE_URL` pins it, otherwise the request origin is used. Sitemap, robots.txt and llms.txt are generated (`src/pages/sitemap.xml.ts`, `robots.txt.ts`, `llms.txt.ts`) from `PUBLIC_PAGES` in `src/lib/site.ts`; every other page gets `noindex`. Public pages (home, about, clinical, compare, no-streaks, support, share, feedback) share `components/site/PublicFooter.astro`, so a new public page goes in `PUBLIC_PAGES`, the route classifier's public list, the footer and llms.txt.
+
+### Feedback and sharing
+
+`/feedback` (public, no account) posts to `/api/feedback`, which validates with `src/lib/feedback.ts`, drops bot submissions (hidden field), rate-limits per IP, and inserts into `feedback`. That table is insert-only from the app (RLS: no select policy); read it in the Supabase dashboard. If `FEEDBACK_WEBHOOK_URL` (Discord or Slack) is set, each message is also posted there. `/share` offers the share sheet, copy, WhatsApp, text, email and a QR code for the plain home URL (no tracking parameters); the message is in `src/lib/share.ts`. Every page's link preview is `public/og.png` (1200×630).
 
 ### Database
 
@@ -102,7 +106,7 @@ Never hard-code a domain. Use `siteOrigin()` / `siteUrl()` from `src/lib/site.ts
 
 ### Styling
 
-Tailwind CSS with a custom dark theme using CSS custom properties (`--background`, `--surface`, `--text-primary`, `--accent-primary`, etc.) defined in `src/styles/messy-theme.css`. Semantic color tokens are mapped in `tailwind.config.mjs`. Use these semantic names (`bg-background`, `text-text-primary`, `border-border`, etc.) rather than raw Tailwind colors.
+The app is styled by `src/styles/tokens.css` (paper-and-ink "tv" design system: `--paper`, `--ink`, `--ink-soft`, `--ink-mute`, `--accent`, `--rule`...; Lamp is `[data-theme="lamp"]`, chosen in Settings and stored as `"lamp"`). Use the `tv-*` classes and these variables. `<body>` is paper (lamp if chosen). The old MeshOS dark Tailwind theme (`--background`, `--surface`...) is legacy; don't build on it, and nothing should default to dark.
 
 ### Testing
 

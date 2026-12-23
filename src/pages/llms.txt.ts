@@ -24,6 +24,8 @@ How it works:
 - [Compared with other apps](${u("/compare")}): habit trackers, visual planners, to-do lists and where each fits
 - [Why no streaks](${u("/no-streaks")}): why traverse doesn't count or reward
 - [Support](${u("/support")}): how it's funded
+- [Share](${u("/share")}): send it to someone
+- [Feedback](${u("/feedback")}): tell the maker what to change, no account needed
 
 ## Optional
 - [Sign in or create an account](${u("/login")})

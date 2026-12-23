@@ -53,6 +53,8 @@ export class RouteClassifier {
     "/compare",
     "/no-streaks",
     "/llms.txt",
+    "/share",
+    "/feedback",
   ];
 
   /**

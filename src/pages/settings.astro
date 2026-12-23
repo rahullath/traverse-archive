@@ -13,7 +13,7 @@ const preferences = await serverAuth.getUserPreferences(user.id);
 const prefs = (preferences ?? {}) as Record<string, unknown>;
 
 const rawTheme = prefs.theme as string | undefined;
-const theme = (rawTheme === 'dark' || rawTheme === 'midnight' || rawTheme === 'lamp')
+const theme = rawTheme === 'lamp'
   ? 'lamp' as const
   : 'daylight' as const;
 
