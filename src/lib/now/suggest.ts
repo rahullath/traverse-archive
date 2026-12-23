@@ -152,6 +152,43 @@ function basics(ctx: Context): Scored[] {
     });
   }
 
+  // Real free time is for living, not only for chores: a park while it's
+  // light, a film in the evening, a friend. Only when there's room for them,
+  // and kept back when the user is stuck: then the body-first things help more.
+  const h = hourOf(ctx.now);
+  const overwhelmed = ctx.state === 'overwhelmed';
+  const stuck = !!ctx.stuck;
+  if (!overwhelmed && (lightLeft !== null ? lightLeft >= 90 : h >= 9 && h < 17)) {
+    out.push({
+      id: 'basic:park',
+      title: 'Go to a park',
+      firstStep: 'Shoes, keys, phone. Head for the nearest bit of green.',
+      minutes: 60,
+      reason: 'while it’s light',
+      score: stuck ? 0.3 : low ? 1.2 : 2,
+    });
+  }
+  out.push({
+    id: 'basic:film',
+    title: 'Watch a film',
+    firstStep: 'Give yourself two minutes to pick one, or put on an old favourite.',
+    minutes: 110,
+    reason: h >= 18 ? 'the evening’s yours' : 'rest counts too',
+    // Not a two-hour film started close to bed.
+    score: stuck ? 0.3 : h >= 18 && h < 21.5 ? 2.4 : low && h < 21.5 ? 1.4 : 0.2,
+  });
+  if (h >= 9) {
+    const late = h >= 21.5;
+    out.push({
+      id: 'basic:friend',
+      title: late ? 'Message a friend' : 'Call or message a friend',
+      firstStep: 'Open your messages and pick one person. “Hey, how are you?” is enough.',
+      minutes: 15,
+      reason: 'a few minutes with someone',
+      score: stuck ? 0.3 : overwhelmed ? 0.8 : 1.7,
+    });
+  }
+
   return out;
 }
 
