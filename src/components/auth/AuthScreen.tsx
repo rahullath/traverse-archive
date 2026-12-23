@@ -74,7 +74,7 @@ interface AuthScreenInnerProps {
 
 function AuthScreenInner({ redirectTo, providers = [] }: AuthScreenInnerProps) {
   const offered = OAUTH_PROVIDERS.filter((p) => providers.includes(p.k));
-  const { user, isLoading, isAuthenticated, error, signInWithEmail, signUpWithEmail, signInWithOAuth } = useAuth();
+  const { user, isAuthenticated, error, signInWithEmail, signUpWithEmail, signInWithOAuth } = useAuth();
 
   const [mode, setModeState] = useState<Mode>("signin");
   const [status, setStatus] = useState<Status>("idle");
@@ -156,15 +156,8 @@ function AuthScreenInner({ redirectTo, providers = [] }: AuthScreenInnerProps) {
     }
   };
 
-  if (isLoading && !isAuthenticated) {
-    return (
-      <div className="tv-app">
-        <div className="tv-page tv-fade">
-          <Label>traverse · account</Label>
-        </div>
-      </div>
-    );
-  }
+  // No blank screen while the session is checked: the server already sent a
+  // signed-in visitor on to Today, so the form is almost always what's needed.
 
   if (status === "success") {
     return (

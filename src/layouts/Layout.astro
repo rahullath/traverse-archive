@@ -27,6 +27,9 @@ const ogImageUrl = ogImage.startsWith('http') ? ogImage : siteUrl(ogImage, Astro
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@300;400;500;600&display=swap" />
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
 
@@ -63,11 +66,10 @@ const ogImageUrl = ogImage.startsWith('http') ? ogImage : siteUrl(ogImage, Astro
     <meta name="twitter:image" content={ogImageUrl} />
     <slot name="head" />
 
-    <link rel="preload" href="/sw.js" as="script" />
   </head>
   <body>
     <slot />
-    <script is:inline src="/sw-register.js"></script>
+    <script is:inline src="/sw-register.js" defer></script>
     <script>
       import { pwaService } from '@/lib/pwa/service-worker';
       pwaService.init();

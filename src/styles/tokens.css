@@ -3,7 +3,7 @@
    Import AFTER messy-theme.css. Variable names don't conflict.
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@300;400;500;600&display=swap');
+/* Fonts are linked in Layout.astro <head>, not @imported: an @import waits for this file first. */
 
 :root {
   /* — Daylight (calm light) — */
@@ -13,7 +13,7 @@
   --rule-strong:   oklch(0.74 0.012 80);
   --ink:           oklch(0.22 0.018 70);
   --ink-soft:      oklch(0.42 0.015 70);
-  --ink-mute:      oklch(0.62 0.012 70);
+  --ink-mute:      oklch(0.53 0.012 70); /* 4.5:1 on paper (WCAG AA) */
   --ink-trace:     oklch(0.80 0.010 70);
   --accent:        oklch(0.42 0.085 245);
   --accent-soft:   oklch(0.55 0.060 245);
@@ -29,7 +29,7 @@
   --rule-strong:   oklch(0.40 0.010 80);
   --ink:           oklch(0.92 0.008 80);
   --ink-soft:      oklch(0.72 0.010 80);
-  --ink-mute:      oklch(0.52 0.010 80);
+  --ink-mute:      oklch(0.64 0.010 80); /* 4.5:1 on lamp paper (WCAG AA) */
   --ink-trace:     oklch(0.35 0.010 80);
   --accent:        oklch(0.75 0.070 240);
   --accent-soft:   oklch(0.62 0.060 240);
