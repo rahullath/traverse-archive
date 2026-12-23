@@ -11,7 +11,6 @@ export const DEFAULT_GATE_TAGS = [
   "phone",
   "water",
   "meds",
-  "cat-fed",
   "bag-packed",
 ];
 

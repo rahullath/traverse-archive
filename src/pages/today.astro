@@ -3,6 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import TodayPageContent from '../components/today/TodayPageContent';
 import { createServerAuth } from '../lib/auth/simple-multi-user';
 import { rhythmDefaults } from '../lib/rhythm';
+import { parseDoses } from '../lib/meds';
 
 const serverAuth = createServerAuth(Astro.cookies);
 const user = await serverAuth.getUser();
@@ -28,8 +29,9 @@ const timeFormat = prefs.timeFormat === 'chunks' ? 'chunks' as const : 'clock' a
 const rhythm = rhythmDefaults(prefs);
 const wakeDefault = rhythm.wake;
 const sleepDefault = rhythm.sleep;
+const meds = parseDoses(prefs.meds) ?? [];
 ---
 
 <Layout title="traverse — today">
-  <TodayPageContent client:load voice={voice} theme={theme} density={density} motion={motion} timeFormat={timeFormat} wakeDefault={wakeDefault} sleepDefault={sleepDefault} sleepNeed={rhythm.hours} rhythmSet={rhythm.set} userKey={user.id} />
+  <TodayPageContent client:load voice={voice} theme={theme} density={density} motion={motion} timeFormat={timeFormat} wakeDefault={wakeDefault} sleepDefault={sleepDefault} sleepNeed={rhythm.hours} rhythmSet={rhythm.set} userKey={user.id} meds={meds} />
 </Layout>

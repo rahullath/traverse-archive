@@ -45,7 +45,8 @@ import {
   type Suggestion,
 } from '@/lib/now';
 import type { RoutineStep } from '@/lib/chains/routine';
-import { NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard, TonightCard, needFor } from './NowView';
+import { NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard, TonightCard, MedsNote, needFor } from './NowView';
+import { dosesNow, dosesTonight, doseKey, type Dose } from '@/lib/meds';
 
 type Mode = 'loading' | 'no-plan' | 'error' | 'declare' | 'timeline' | 'skip' | 'helpful';
 
@@ -64,6 +65,8 @@ export interface Props {
   rhythmSet?: boolean;
   /** Who is signed in: keeps the device copy of the day per person. */
   userKey?: string;
+  /** Meds at the user's own times (Settings → meds). */
+  meds?: Dose[];
 }
 
 // The last copy of the day, kept on the device, so Today opens at once and
@@ -161,7 +164,7 @@ export default function TodayPage(props: Props) {
   );
 }
 
-function TodayPageContent({ voice, theme, density, motion = true, timeFormat = 'clock', wakeDefault, sleepDefault, sleepNeed, rhythmSet = true, userKey }: Props) {
+function TodayPageContent({ voice, theme, density, motion = true, timeFormat = 'clock', wakeDefault, sleepDefault, sleepNeed, rhythmSet = true, userKey, meds = [] }: Props) {
   const [mode, setMode] = useState<Mode>('loading');
   const [data, setData] = useState<MirrorData | null>(null);
   const [clock, setClock] = useState(() => new Date());
@@ -512,6 +515,13 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     markBasic(id, at);
     setBasicsDone(b => ({ ...b, [id]: at }));
   };
+  const medsDue = useMemo(() => dosesNow(clock, meds, basicsDone), [clock, meds, basicsDone]);
+  // Tonight mentions the evening doses that aren't already showing.
+  const medsLater = useMemo(
+    () => dosesTonight(clock, meds, basicsDone).filter(d => !medsDue.some(m => m.id === d.id)),
+    [clock, meds, basicsDone, medsDue],
+  );
+  const onTaken = (id: string) => onDoneBasic(doseKey(id));
   const setStuckStep = (next: { at: Date; step: number } | null) => { saveStuck(next); setStuck(next); };
   const onStuck = () => setStuckStep({ at: new Date(), step: 0 });
   const onDoing = (sg: Suggestion) => {
@@ -615,7 +625,8 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
             <h1 className="tv-display">That’s the day.</h1>
             <p className="tv-prose" style={{ margin: 0 }}>Nothing else is asked of you today.</p>
           </section>
-          {night && <TonightCard night={night.n} target={night.target} timeFormat={timeFormat} rhythmSet={rhythmSet} />}
+          <MedsNote doses={medsDue} onTaken={onTaken} />
+          {night && <TonightCard night={night.n} target={night.target} timeFormat={timeFormat} rhythmSet={rhythmSet} meds={medsLater} />}
           {tomorrow && <TomorrowCard blocks={tomorrow} timeFormat={timeFormat} />}
           {tomorrow === null && (
             <div className="tv-actions">
@@ -671,6 +682,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
                 upAt={upAt}
                 onUp={showUp ? onUp : undefined}
               />
+              <MedsNote doses={medsDue} onTaken={onTaken} />
             </>
           )}
           <NextThing
@@ -707,7 +719,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         </>
       )}
 
-      {!ended && night && showNow && !stuck && <TonightCard night={night.n} target={night.target} timeFormat={timeFormat} rhythmSet={rhythmSet} />}
+      {!ended && night && showNow && !stuck && <TonightCard night={night.n} target={night.target} timeFormat={timeFormat} rhythmSet={rhythmSet} meds={medsLater} />}
       {!ended && evening && tomorrow && showNow && !stuck && <TomorrowCard blocks={tomorrow} timeFormat={timeFormat} />}
 
       {!ended && mode === 'no-plan' && (
