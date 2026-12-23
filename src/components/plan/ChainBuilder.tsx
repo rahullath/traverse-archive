@@ -69,7 +69,7 @@ function CustomForm({ onAdd }: { onAdd: (p: CustomPick) => void }) {
       <summary className="tv-label">write your own</summary>
       <div className="tv-now-form">
         <div className="tv-chain__line">
-          <input className="tv-field__input tv-chain__name" aria-label="your step" placeholder="e.g. feed the cat"
+          <input className="tv-field__input tv-chain__name" aria-label="your step" placeholder="e.g. water the plants"
             maxLength={ROUTINE_LIMITS.maxName} value={name} onChange={e => setName(e.target.value)} />
           <input className="tv-field__input tv-chain__min" aria-label="minutes for your step" inputMode="numeric"
             value={minutes} onChange={e => setMinutes(e.target.value.replace(/\D/g, '').slice(0, 3))} />

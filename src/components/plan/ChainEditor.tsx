@@ -219,7 +219,7 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
                     aria-label="step name"
                     value={s.name}
                     maxLength={ROUTINE_LIMITS.maxName}
-                    placeholder="e.g. feed the cat"
+                    placeholder="e.g. water the plants"
                     autoFocus={!s.name && i === steps.length - 1 && status === 'pending'}
                     onChange={e => update(i, { name: e.target.value })}
                   />

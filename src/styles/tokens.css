@@ -692,6 +692,7 @@ body .tv-app [role="dialog"] {
 .tv-landing__steps li .tv-mono { font-size: 11px; color: var(--ink-mute); letter-spacing: 0.04em; }
 .tv-landing__steps li:first-child .tv-serif::before { content: "→ "; color: var(--accent); }
 .tv-landing__demo-note { margin: 0; }
+.tv-landing__examples { margin: 4px 0 0; color: var(--ink-soft); }
 .tv-landing__how { list-style: none; margin: 0; padding: 0; }
 .tv-landing__how li { display: grid; grid-template-columns: 32px 1fr; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--rule); }
 .tv-landing__how p { margin: 4px 0 0; line-height: 1.5; }

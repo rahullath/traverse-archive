@@ -425,7 +425,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
         <PlanStep
           label="anchors · what's fixed"
           title={day === 'today' ? 'What is fixed for the rest of today?' : 'What is fixed tomorrow?'}
-          caption="A class, a shift, a friend coming over, the cat's dinner. Things that happen whether you act or not. Add as many as the day has."
+          caption="A class, a shift, an appointment, a friend coming over. Things that happen whether you act or not. Add as many as the day has."
         >
           {daySwitch}
 
