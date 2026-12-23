@@ -49,6 +49,7 @@ export class RouteClassifier {
     "/auth-status",
     "/about",
     "/clinical",
+    "/support",
   ];
 
   /**

@@ -87,7 +87,7 @@ traverse is not a productivity or habit tracker. Habits (UI, API, Loop import, t
 
 ### Funding (no billing)
 
-traverse is donation-funded. There is no trial, subscription or paywall, and access is never gated on billing state. The only funding surface is an optional donation link on `/settings`, shown when `PUBLIC_DONATION_URL` is set. Do not add billing gates or pressure-style nudges.
+traverse is donation-funded. There is no trial, subscription or paywall, and access is never gated on billing state. Funding surfaces: the public `/support` page (no sign-in needed; linked from the landing footer, About and Settings) and one line in Settings. Links come from `PUBLIC_DONATION_URL` (comma-separated https links, named by `src/lib/donate.ts`). Do not add billing gates or pressure-style nudges.
 
 ### Site address
 

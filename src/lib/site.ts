@@ -17,4 +17,9 @@ export function siteUrl(path: string, requestUrl?: URL): string {
 }
 
 /** Public pages worth indexing. */
-export const PUBLIC_PAGES = ["/", "/about", "/clinical", "/login"] as const;
+export const PUBLIC_PAGES = ["/", "/about", "/clinical", "/support", "/login"] as const;
+
+/** Where the code lives. PUBLIC_SOURCE_URL overrides it for a fork. */
+export function sourceUrl(): string {
+  return ((import.meta.env.PUBLIC_SOURCE_URL as string | undefined)?.trim() || "https://github.com/rahullath/traverse").replace(/\/+$/, "");
+}

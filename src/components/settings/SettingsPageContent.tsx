@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { giveLinks } from '@/lib/donate';
 import { Page, Setting, Seg, Card, Button, HelpCard, resetTour } from '@/components/tv';
 import { SLEEP_CHOICES, hoursBefore, type Rhythm } from '@/lib/rhythm';
 import { DOSE_PRESETS, MAX_DOSES, newDoseId, type Dose } from '@/lib/meds';
@@ -81,7 +82,7 @@ export interface Props {
   meds?: Dose[];
 }
 
-const DONATION_URL = import.meta.env.PUBLIC_DONATION_URL as string | undefined;
+const GIVE = giveLinks(import.meta.env.PUBLIC_DONATION_URL as string | undefined);
 
 function save(patch: Record<string, unknown>) {
   fetch('/api/auth/preferences', {
@@ -251,13 +252,14 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
         <div className="tv-label">support traverse</div>
         <p className="tv-prose" style={{ margin: 0 }}>
           traverse is free and stays free: no trial, no paywall, nothing gets locked.
-          {DONATION_URL ? (
+          {GIVE.length > 0 ? (
             <>
               {' '}If it's carried some of the load for you and you have spare to give,{' '}
-              <a href={DONATION_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>a small donation</a>{' '}
+              <a href={GIVE[0].url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>a small donation</a>{' '}
               keeps it running. Entirely optional.
             </>
-          ) : null}
+          ) : null}{' '}
+          <a href="/support" style={{ color: 'var(--accent)' }}>Where it goes, and free ways to help</a>.
         </p>
       </Card>
 
