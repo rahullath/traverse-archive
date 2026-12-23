@@ -57,7 +57,7 @@ export default function TravelPageContent({ theme, density, motion = true }: Pro
 
       <h1 className="tv-display" style={{ fontSize: 26 }}>Reusable travel, by label.</h1>
       <p className="tv-prose">
-        No maps, no geocoding. You name a place once with a total travel time — every anchor at that label reuses it. Home and same-location anchors never get a travel block.
+        No maps, no geocoding. You name a place once with a total travel time, and every anchor at that label reuses it. Home and same-location anchors never get a travel block.
       </p>
 
       {loading && <p className="tv-prose" style={{ fontStyle: 'italic', color: 'var(--ink-mute)' }}>loading profiles…</p>}
@@ -92,7 +92,7 @@ export default function TravelPageContent({ theme, density, motion = true }: Pro
           <div className="tv-label">new profile</div>
           <input
             className="tv-ui"
-            placeholder="Label — e.g. Home → Library"
+            placeholder="Label, e.g. Home → Library"
             value={draftLabel}
             onChange={e => setDraftLabel(e.target.value)}
             style={{ border: '1px solid var(--rule-strong)', padding: '10px 12px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--serif)', fontSize: 15, width: '100%', boxSizing: 'border-box', marginBottom: 8 }}

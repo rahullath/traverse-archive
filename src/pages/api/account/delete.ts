@@ -36,7 +36,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
   if (error) {
     console.error("Account deletion failed for", user.id, error.message);
     return json(
-      { error: "DeleteFailed", message: "Your account couldn't be deleted. Nothing was removed — try again, or get in touch." },
+      { error: "DeleteFailed", message: "Your account couldn't be deleted. Nothing was removed. Try again, or get in touch." },
       500,
     );
   }

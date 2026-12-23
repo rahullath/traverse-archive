@@ -118,13 +118,13 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
 
       <h1 className="tv-display" style={{ fontSize: 28 }}>How should the app feel today?</h1>
       <p className="tv-prose">
-        These settings sync to your account so they follow you across devices. No analytics tracking, no behavioural model — just comfort preferences.
+        These settings sync to your account so they follow you across devices. No analytics, no behavioural model, just comfort preferences.
       </p>
 
       <section>
         <div className="tv-label" style={{ paddingTop: 8, paddingBottom: 4 }}>sensory</div>
 
-        <Setting name="Theme" hint="Paper-light is the default. Lamp is a low-stim warm dark — not pure black."
+        <Setting name="Theme" hint="Paper-light is the default. Lamp is a low-stim warm dark, not pure black."
           control={
             <Seg value={theme} options={[{ value: 'daylight', label: 'Daylight' }, { value: 'lamp', label: 'Lamp' }]}
               onChange={(v) => { setTheme(v as Theme); save({ theme: v }); }} />
@@ -215,7 +215,7 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
         <Setting name="Export my data" hint="Your raw preferences record, as stored."
           control={<Button variant="quiet" className="tv-inline-btn" onClick={() => { window.location.href = '/api/auth/preferences'; }}>Export</Button>} />
 
-        <Setting name="Delete account" hint="Removes your account and everything stored with it. Permanent — there is no undo."
+        <Setting name="Delete account" hint="Removes your account and everything stored with it. Permanent. There is no undo."
           control={!deleting
             ? <Button variant="quiet" className="tv-inline-btn" onClick={() => setDeleting(true)}>Delete…</Button>
             : <span className="tv-ui-s">below ↓</span>} />
@@ -234,14 +234,14 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
       <Card variant="quote" style={{ marginTop: 16 }}>
         <div className="tv-label">a note</div>
         <p className="tv-prose" style={{ margin: 0 }}>
-          The app does not analytics-log anything. No behavioural model of you is built. The point of this software is that you can stop using it when you no longer need it — not that you stay forever.
+          Nothing is logged for analytics, and no model of your behaviour is built. The point of this software is that you can stop using it when you no longer need it. Not that you stay forever.
         </p>
       </Card>
 
       <Card style={{ marginTop: 16 }}>
         <div className="tv-label">tracking habits?</div>
         <p className="tv-prose" style={{ margin: 0 }}>
-          traverse doesn't track habits or streaks — it helps you get through today. If you want a tracker,{' '}
+          traverse doesn't track habits or streaks. It helps you get through today. If you want a tracker,{' '}
           <a href="https://loophabits.org" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>Loop Habit Tracker</a>{' '}
           is a good one: free, open source, no ads, and your data stays on your phone. We're not affiliated; we just like it.
         </p>
@@ -250,7 +250,7 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
       <Card style={{ marginTop: 16 }}>
         <div className="tv-label">support traverse</div>
         <p className="tv-prose" style={{ margin: 0 }}>
-          traverse is free and stays free — no trial, no paywall, nothing gets locked.
+          traverse is free and stays free: no trial, no paywall, nothing gets locked.
           {DONATION_URL ? (
             <>
               {' '}If it's carried some of the load for you and you have spare to give,{' '}

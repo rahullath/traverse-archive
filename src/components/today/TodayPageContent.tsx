@@ -150,7 +150,7 @@ export default function TodayPage(props: Props) {
       fallback={(_error, reset) => (
         <Page theme={props.theme} density={props.density} motion={props.motion} active="today">
           <ErrorFallback
-            message="Today hit an error while rendering. Your plan is safe on the server — nothing was lost."
+            message="Today hit an error while rendering. Your plan is safe on the server. Nothing was lost."
             onRetry={reset}
             retryLabel="Try again"
             onSecondary={() => { window.location.reload(); }}
@@ -645,7 +645,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
 
       {!ended && mode === 'error' && (
         <ErrorFallback
-          message="Today couldn't load your plan. It's safe on the server — nothing was lost."
+          message="Today couldn't load your plan. It's safe on the server. Nothing was lost."
           onRetry={load}
           retryLabel="Reload today"
           onSecondary={() => { window.location.href = '/plan'; }}

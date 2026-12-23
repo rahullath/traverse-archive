@@ -229,12 +229,12 @@ export function NowCard({
       prose = (
         <>
           Start the chain by <strong>{t(anchor.startBy)}</strong>
-          {travel ? <> to leave by <strong>{t(anchor.leaveBy)}</strong></> : null}. Or start now — it doesn’t have to wait.
+          {travel ? <> to leave by <strong>{t(anchor.leaveBy)}</strong></> : null}. Or start now. It doesn’t have to wait.
         </>
       );
     } else if (slack >= 0) {
       display = travel ? <>Leave by {t(anchor.leaveBy)}.</> : <>Start by {t(anchor.startBy)}.</>;
-      prose = <>Start the chain by <strong>{t(anchor.startBy)}</strong> — {slack === 0 ? 'that’s now' : `${slack} min from now`}.</>;
+      prose = <>Start the chain by <strong>{t(anchor.startBy)}</strong>, {slack === 0 ? 'that’s now' : `${slack} min from now`}.</>;
     } else {
       display = travel ? <>Leave by {t(anchor.leaveBy)}.</> : <>{anchor.title} at {t(anchor.start)}.</>;
       prose = <>A few minutes behind, still fine until <strong>{t(anchor.latestLeave)}</strong>.</>;
@@ -667,7 +667,7 @@ export function Unstick({
           <span>Done</span><span className="tv-btn__hint">next</span>
         </button>
         <button className="tv-btn tv-btn--ghost" onClick={onSkipAll}>
-          <span>I’m already up — just give me one thing</span><span className="tv-btn__hint">→</span>
+          <span>I’m already up, just give me one thing</span><span className="tv-btn__hint">→</span>
         </button>
       </div>
       <HelpQuiet />

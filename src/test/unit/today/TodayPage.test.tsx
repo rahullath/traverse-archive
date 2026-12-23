@@ -90,7 +90,7 @@ describe("TodayPage actions", () => {
     mirror = mirrorFor(240);
     render(<TodayPage voice="plain" />);
     fireEvent.click(await screen.findByText("Declare a state"));
-    for (const label of ["Just starting the day.", "Ready — I just need to leave.", "Somewhere in the middle.", "I'm already there.", "It's not happening today.", "Just looking."]) {
+    for (const label of ["Just starting the day.", "Ready. I just need to leave.", "Somewhere in the middle.", "I'm already there.", "It's not happening today.", "Just looking."]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
     fireEvent.click(screen.getByText("Somewhere in the middle."));

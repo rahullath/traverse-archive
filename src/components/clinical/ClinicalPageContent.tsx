@@ -13,7 +13,7 @@ const ROWS = [
     cite: 'Ehlers · Frank · Kupfer  ·  social zeitgeber theory',
   },
   {
-    feat: 'Keystone activity — "when wake, then shower"',
+    feat: 'Keystone activity: "when wake, then shower"',
     lit: 'Implementation intentions: if–then plans that link a specific cue to a specific action substantially increase goal completion across domains by automating cue-detection and reducing executive demand.',
     cite: 'Gollwitzer 1999, 2006  ·  if–then planning',
   },
@@ -79,7 +79,7 @@ export default function ClinicalPageContent({ theme, density, motion = true, log
       <Card variant="quote">
         <div className="tv-label">data posture</div>
         <p className="tv-prose" style={{ margin: 0 }}>
-          A sign-in is offered only to restore chains across devices. The core function — generate a chain, screenshot it, leave — works without an account. There is no third-party analytics. There are no push notifications. There is no behavioural model of the user stored anywhere in the system.
+          A sign-in is offered only to restore chains across devices. The core function (make a chain, screenshot it, leave) works without an account. There is no third-party analytics. There are no push notifications. There is no behavioural model of the user stored anywhere in the system.
         </p>
       </Card>
 

@@ -83,14 +83,14 @@ describe("PlanPage", () => {
     expect(new Date(body.wakeTime).getHours()).toBe(8);
     // 00:00 sleep rolls over to after wake
     expect(+new Date(body.sleepTime)).toBeGreaterThan(+new Date(body.wakeTime));
-    expect(screen.getByText(/it'll be on Today tomorrow/)).toBeTruthy();
+    expect(screen.getByText(/It'll be on Today tomorrow/)).toBeTruthy();
 
     // Each anchor's travel is on the result, and fixable without starting over.
     const travel = screen.getByRole("region", { name: "travel per anchor" });
     expect(travel.textContent).toMatch(/NHS Teams.*no travel.*TLScontact.*City Centre · 30 min/);
     fireEvent.click(screen.getByLabelText("change travel for TLScontact"));
     expect(screen.getByText("How do you get to TLScontact?")).toBeTruthy();
-    fireEvent.click(screen.getByText("At home or online — no travel"));
+    fireEvent.click(screen.getByText("At home or online, no travel"));
     await waitFor(() => expect(generateBodies).toHaveLength(2));
     expect(generateBodies[1].manualAnchors[0].location_label).toBeNull();
     expect(generateBodies[1].manualAnchors[1].location_label).toBeNull();
@@ -131,7 +131,7 @@ describe("PlanPage", () => {
     at(15);
     render(<PlanPage voice="plain" anchorless="choice" />);
     addAnchor("Too late", "09:00");
-    expect(screen.getByRole("alert").textContent).toMatch(/already passed/);
+    expect(screen.getByRole("alert").textContent).toMatch(/has passed today/);
     expect(screen.queryByText(/Continue with/)).toBeNull();
   });
 });

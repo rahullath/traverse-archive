@@ -19,7 +19,7 @@ export const copy = {
         warm:     "Just woke up, more or less.",
       },
       ready_for_anchor: {
-        plain:    "Ready — I just need to leave.",
+        plain:    "Ready. I just need to leave.",
         clinical: 'Prep complete · show departure and anchor only.',
         warm:     "I'm ready. Just tell me when to go.",
       },
@@ -73,7 +73,7 @@ export const copy = {
       warm:     'Just enough time to go. That still counts.',
     },
     droppedLabel: {
-      plain:    "won't fit — fine to drop",
+      plain:    "won't fit, fine to drop",
       clinical: 'exceeds runway',
       warm:     'can let go of',
     },
@@ -86,9 +86,9 @@ export const copy = {
 
   triage: {
     nudge: {
-      plain:    'The chain wants more time than the runway has. Not a panic — a decision.',
+      plain:    'The chain needs more time than there is. Not a panic, a decision.',
       clinical: 'Required prep duration exceeds the runway window to the effective arrival deadline. A triage decision is available.',
-      warm:     "The plan is a little longer than the time left. Nothing's on fire — we can choose.",
+      warm:     "The plan is a little longer than the time left. Nothing's on fire. We can choose.",
     },
     openButton: {
       plain:    'open triage',
@@ -101,7 +101,7 @@ export const copy = {
       warm:     "We're a bit behind. That's information, not failure.",
     },
     caption: {
-      plain:    "Don't rush or panic — let's just triage.",
+      plain:    "No need to rush. Let's just choose.",
       clinical: 'Three options. Each is a valid clinical decision.',
       warm:     'Pick whichever feels possible.',
     },
