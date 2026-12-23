@@ -58,6 +58,8 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
   const [moved, setMoved] = useState<{ id: string; n: number } | null>(null);
   const [open, setOpen] = useState(startOpen);
   const [building, setBuilding] = useState<'build' | 'add' | null>(null);
+  // The generic chain stays out of the way until asked for.
+  const [showGeneric, setShowGeneric] = useState(false);
 
   const latest = useRef<RoutineStep[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -72,8 +74,9 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
         latest.current = loaded;
         setSteps(loaded);
         setIsDefault(!!d.is_default);
-        // No chain of their own yet: open, so building one is the first thing seen.
-        if (d.is_default) setOpen(true);
+        // No chain of their own yet: open on the suggestions, so tapping one is
+        // the first thing to do, not reading about chains.
+        if (d.is_default) { setOpen(true); setBuilding('build'); }
         setStatus('idle');
       })
       .catch(() => setStatus('load-error'));
@@ -167,11 +170,11 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
           ? 'your chain · not set up yet'
           : `your chain · ${steps.length} steps · ~${total} min${keystone ? ` · keystone: ${keystone.name.toLowerCase()}` : ''}`}
       </summary>
-      <p className="tv-prompt__caption" style={{ margin: '8px 0 12px' }}>
+      {!isDefault && <p className="tv-prompt__caption" style={{ margin: '8px 0 12px' }}>
         The usual order. Steps linked <span className="tv-mono">↳</span> always come after the one above; everything
         else can be flipped on the day. When time is short, Today offers the small versions first, and only “if time”
         steps are ever suggested for skipping.
-      </p>
+      </p>}
 
       {status === 'loading' && <p className="tv-ui-s">loading…</p>}
       {status === 'load-error' && (
@@ -185,16 +188,20 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
       {!building && isDefault && status === 'idle' && (
         <div className="tv-actions tv-starter__intro">
           <p className="tv-prompt__caption" style={{ margin: 0 }}>
-            Your chain is the steps that get you from bed to out the door. Below is a generic one. Building your own
-            takes a couple of minutes: pick what has to be true before you leave, and why.
+            The few things you do between bed and the door. Pick yours in about a minute.
           </p>
           <button type="button" className="tv-btn tv-btn--primary" onClick={() => setBuilding('build')}>
             <span>Build my chain</span><span className="tv-btn__hint">3 steps</span>
           </button>
+          {!showGeneric && (
+            <button type="button" className="tv-btn tv-btn--quiet" onClick={() => setShowGeneric(true)}>
+              <span>Use a generic one for now</span><span className="tv-btn__hint">edit it later</span>
+            </button>
+          )}
         </div>
       )}
 
-      {!building && status !== 'loading' && status !== 'load-error' && (
+      {!building && status !== 'loading' && status !== 'load-error' && (!isDefault || showGeneric) && (
         <>
           <ol className="tv-chain__list">
             {steps.map((s, i) => (

@@ -458,8 +458,6 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   const handleFeltHelpful = async (response: string) => {
     // Best-effort: the day-close signal must never block leaving the screen.
     await mutate('/api/analytics/felt-helpful', 'POST', { response, date: new Date().toISOString().split('T')[0] });
-    // Marks phase-2 onboarding presets as eligible to surface once, next visit.
-    await mutate('/api/auth/preferences', 'PUT', { phase2_eligible_at: new Date().toISOString() });
     markEnded(true);
     setEnded(true);
     setMode(m => (m === 'helpful' ? (data ? 'timeline' : 'no-plan') : m));

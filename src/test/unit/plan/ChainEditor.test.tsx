@@ -19,7 +19,7 @@ describe('ChainEditor', () => {
         puts.push(body);
         return Promise.resolve(new Response(JSON.stringify({ routine: body.routine, is_default: false }), { status: 200 }));
       }
-      return Promise.resolve(new Response(JSON.stringify({ routine, is_default: true }), { status: 200 }));
+      return Promise.resolve(new Response(JSON.stringify({ routine, is_default: false }), { status: 200 }));
     }));
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -96,8 +96,9 @@ describe('ChainEditor — building a chain from cards', () => {
 
   it('someone with no chain builds one: what has to be true → keystone → the chain', async () => {
     render(<ChainEditor saveDelay={0} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Build my chain/ }));
-    expect(screen.getByText('What has to be true when you walk out the door?')).toBeTruthy();
+    // No chain yet: it opens straight on the suggestions, nothing to read first.
+    expect(await screen.findByText('What has to be true when you walk out the door?')).toBeTruthy();
+    expect(screen.queryByDisplayValue('Feed cat')).toBeNull();
     // Reasons are on the cards.
     expect(screen.getByText(/Clothes tell your brain the day has started/)).toBeTruthy();
 
@@ -123,8 +124,19 @@ describe('ChainEditor — building a chain from cards', () => {
     expect(screen.getByText(/not a hunt at the door/)).toBeTruthy();
   });
 
+  it('"not now" leaves the build button and a generic chain to use instead', async () => {
+    render(<ChainEditor saveDelay={0} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Not now/ }));
+    expect(screen.getByRole('button', { name: /Build my chain/ })).toBeTruthy();
+    expect(screen.queryByDisplayValue('Feed cat')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Use a generic one for now/ }));
+    expect(screen.getByDisplayValue('Feed cat')).toBeTruthy();
+  });
+
   it('"suggest a step" adds a card to the end of an existing chain', async () => {
     render(<ChainEditor startOpen saveDelay={0} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Not now/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Use a generic one for now/ }));
     await screen.findByDisplayValue('Feed cat');
     fireEvent.click(screen.getByRole('button', { name: /Suggest a step/ }));
     // Shower is already in the chain, so it isn't suggested.
@@ -136,6 +148,8 @@ describe('ChainEditor — building a chain from cards', () => {
 
   it('a small version can be written on any step', async () => {
     render(<ChainEditor startOpen saveDelay={0} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Not now/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Use a generic one for now/ }));
     await screen.findByDisplayValue('Shower');
     fireEvent.change(screen.getByLabelText('smaller version of Shower'), { target: { value: 'Wash face' } });
     await waitFor(() => expect(puts.at(-1)?.routine[1]).toMatchObject({ small: 'Wash face', smallMinutes: 4 }));

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Page, Setting, Seg, Card, Button, HelpCard } from '@/components/tv';
+import { Page, Setting, Seg, Card, Button, HelpCard, resetTour } from '@/components/tv';
 import { SLEEP_CHOICES, hoursBefore, type Rhythm } from '@/lib/rhythm';
 import { DOSE_PRESETS, MAX_DOSES, newDoseId, type Dose } from '@/lib/meds';
 
@@ -222,6 +222,12 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
 
         {deleting && <DeleteAccount onCancel={() => setDeleting(false)} />}
       </section>
+
+      <div className="tv-actions">
+        <Button variant="quiet" hint="2 min" onClick={() => { resetTour(); window.location.href = '/today?tour'; }}>
+          Show the tour again
+        </Button>
+      </div>
 
       <HelpCard />
 

@@ -416,6 +416,12 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
       </header>
 
       {step === 0 && (
+        // Your chain comes first: for someone new it opens on suggestions to
+        // tap; once built it's one collapsed line.
+        <ChainEditor />
+      )}
+
+      {step === 0 && (
         <PlanStep
           label="anchors · what's fixed"
           title={day === 'today' ? 'What is fixed for the rest of today?' : 'What is fixed tomorrow?'}
@@ -481,7 +487,6 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
             <span>Nothing fixed {dayLabel}</span>
             <span className="tv-btn__hint">go to anchor-less</span>
           </button>
-          <ChainEditor />
         </PlanStep>
       )}
 
