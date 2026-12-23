@@ -2,16 +2,31 @@
 // Landing. Static, paper-and-ink, same voice as the app. No waitlist:
 // traverse is free, so the door is just "start".
 import Layout from '../layouts/Layout.astro';
+import PublicFooter from '../components/site/PublicFooter.astro';
+import { siteUrl, sourceUrl } from '../lib/site';
 import { createServerClient } from '../lib/supabase/server';
 
 const supabase = createServerClient(Astro.cookies);
 const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+const ld = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'traverse',
+  url: siteUrl('/', Astro.url),
+  applicationCategory: 'HealthApplication',
+  operatingSystem: 'Any (web)',
+  description: 'For days when starting, sequencing and switching are the hard part. One answer to what now, around what your day hangs on.',
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'GBP' },
+  codeRepository: sourceUrl(),
+});
 ---
 
 <Layout
   title="traverse: what now?"
   description="For days when starting, sequencing and switching are the hard part. traverse answers one question, what now, around the things your day hangs on. Free, no streaks, no tracking."
 >
+  <script type="application/ld+json" slot="head" set:html={ld} />
   <div class="tv-app" data-theme="daylight">
     <main class="tv-page tv-landing tv-fade">
       <header class="tv-landing__nav">
@@ -98,9 +113,7 @@ const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { 
         </a>
       </div>
 
-      <footer class="tv-foot-note tv-landing__foot">
-        traverse is free and donation-funded. · <a href="/about">about</a> · <a href="/support">support it</a>
-      </footer>
+      <PublicFooter />
     </main>
   </div>
 </Layout>

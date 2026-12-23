@@ -1,0 +1,31 @@
+---
+// One footer for every public page, so none is an orphan and each links out
+// to the source and to help that isn't an app.
+import { sourceUrl, makerLinks } from '../../lib/site';
+const source = sourceUrl();
+const maker = makerLinks();
+---
+
+<footer class="tv-public-foot">
+  <p class="tv-public-foot__badges" aria-label="what traverse is">
+    <span>free</span><span>no ads</span><span>no tracking</span><span>no streaks</span>
+    <a href={source} target="_blank" rel="noopener noreferrer">source on GitHub</a>
+  </p>
+  <nav class="tv-public-foot__links" aria-label="site">
+    <a href="/">home</a>
+    <a href="/about">about</a>
+    <a href="/clinical">the reasoning</a>
+    <a href="/compare">compared with other apps</a>
+    <a href="/no-streaks">why no streaks</a>
+    <a href="/support">support it</a>
+    <a href="/login">sign in</a>
+  </nav>
+  <p class="tv-public-foot__help">
+    Not an app problem? <a href="https://www.nhs.uk/every-mind-matters/" target="_blank" rel="noopener noreferrer">NHS Every Mind Matters</a>, <a href="https://www.nhs.uk/conditions/attention-deficit-hyperactivity-disorder-adhd/" target="_blank" rel="noopener noreferrer">NHS on ADHD</a>, and in a crisis <a href="https://www.samaritans.org/" target="_blank" rel="noopener noreferrer">Samaritans</a> (116 123, free, any time, UK and Ireland) or NHS 111.
+  </p>
+  {maker.length > 0 && (
+    <p class="tv-public-foot__maker">
+      Made by one person: {maker.map((l, i) => (<>{i > 0 && ' · '}<a href={l.url} target="_blank" rel="noopener noreferrer me">{l.name}</a></>))}
+    </p>
+  )}
+</footer>

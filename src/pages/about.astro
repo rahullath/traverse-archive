@@ -1,5 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import PublicFooter from '../components/site/PublicFooter.astro';
+import { sourceUrl } from '../lib/site';
 import { createServerClient } from '../lib/supabase/server';
 
 const supabase = createServerClient(Astro.cookies);
@@ -58,6 +60,15 @@ const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { 
       </section>
 
       <section>
+        <div class="tv-label" style="margin-bottom: 8px">open</div>
+        <p class="tv-prose" style="margin: 0">
+          The code is public on <a class="tv-inline-link" href={sourceUrl()} target="_blank" rel="noopener noreferrer">GitHub</a>,
+          so anyone can check what it does with their data. How it compares with habit trackers and planners is
+          <a class="tv-inline-link" href="/compare">here</a>, and why it never counts streaks is <a class="tv-inline-link" href="/no-streaks">here</a>.
+        </p>
+      </section>
+
+      <section>
         <div class="tv-label" style="margin-bottom: 8px">funding</div>
         <p class="tv-prose" style="margin: 0">
           Free, with no trial and nothing locked. It's kept running by optional donations:
@@ -70,6 +81,8 @@ const { data: { user } } = await supabase.auth.getUser().catch(() => ({ data: { 
           <span>{user ? 'Open today' : 'Start'}</span><span class="tv-btn__hint">→</span>
         </a>
       </div>
+
+      <PublicFooter />
     </main>
   </div>
 </Layout>
