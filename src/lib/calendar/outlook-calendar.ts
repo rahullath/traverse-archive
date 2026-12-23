@@ -24,11 +24,10 @@ interface OutlookEventsResponse {
 export class OutlookCalendarIntegration {
   private readonly clientId: string;
   private readonly clientSecret: string;
-  private readonly redirectUri: string;
+  private readonly pinnedRedirect: string;
   private readonly authority = "https://login.microsoftonline.com/common";
   private readonly scopes = [
     "Calendars.Read",
-    "Calendars.ReadWrite",
     "offline_access",
     "openid",
     "User.Read",
@@ -41,15 +40,26 @@ export class OutlookCalendarIntegration {
         : process.env;
     this.clientId = env.MICROSOFT_CLIENT_ID || "";
     this.clientSecret = env.MICROSOFT_CLIENT_SECRET || "";
-    this.redirectUri =
-      env.MICROSOFT_REDIRECT_URI ||
-      `${env.SITE || "http://localhost:4321"}/api/calendar/outlook/callback`;
+    this.pinnedRedirect = env.MICROSOFT_REDIRECT_URI || "";
   }
 
-  getAuthUrl(state?: string): string {
+  /** Set up: both keys present. Without them the Connect button isn't offered. */
+  get configured(): boolean {
+    return !!(this.clientId && this.clientSecret);
+  }
+
+  /**
+   * The callback on the address that served the request, so any domain works
+   * once it's added to the provider's allowed redirects. *_REDIRECT_URI pins it.
+   */
+  redirectFor(origin: string): string {
+    return this.pinnedRedirect || `${origin.replace(/\/+$/, "")}/api/calendar/outlook/callback`;
+  }
+
+  getAuthUrl(state: string | undefined, origin: string): string {
     const params = new URLSearchParams({
       client_id: this.clientId,
-      redirect_uri: this.redirectUri,
+      redirect_uri: this.redirectFor(origin),
       scope: this.scopes.join(" "),
       response_type: "code",
       response_mode: "query",
@@ -58,7 +68,7 @@ export class OutlookCalendarIntegration {
     return `${this.authority}/oauth2/v2.0/authorize?${params.toString()}`;
   }
 
-  async exchangeCodeForTokens(code: string): Promise<{
+  async exchangeCodeForTokens(code: string, origin: string): Promise<{
     access_token: string;
     refresh_token: string;
     expires_in: number;
@@ -72,7 +82,7 @@ export class OutlookCalendarIntegration {
         client_secret: this.clientSecret,
         code,
         grant_type: "authorization_code",
-        redirect_uri: this.redirectUri,
+        redirect_uri: this.redirectFor(origin),
       }),
     });
 

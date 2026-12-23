@@ -13,6 +13,8 @@ export interface Props {
   theme?: 'daylight' | 'lamp';
   density?: 'standard' | 'roomy';
   motion?: boolean;
+  /** Providers whose keys are set on the server. Others aren't offered. */
+  providers?: { google: boolean; outlook: boolean };
 }
 
 const PROVIDERS: Array<{ type: 'google' | 'outlook'; name: string }> = [
@@ -22,7 +24,7 @@ const PROVIDERS: Array<{ type: 'google' | 'outlook'; name: string }> = [
 
 const inputStyle: React.CSSProperties = { border: '1px solid var(--rule-strong)', padding: '10px 12px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--serif)', fontSize: 15, width: '100%', boxSizing: 'border-box', marginTop: 8 };
 
-export default function CalendarPageContent({ theme, density, motion = true }: Props) {
+export default function CalendarPageContent({ theme, density, motion = true, providers = { google: false, outlook: false } }: Props) {
   const [sources, setSources] = useState<Source[]>([]);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState<string | null>(null);
@@ -139,6 +141,8 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
     `connected${source.last_sync ? ` · synced ${new Date(source.last_sync).toLocaleString()}` : ' · not synced yet'}`;
 
   const anyConnected = sources.some(s => s.is_active);
+  // A provider is offered when it's set up, or still listed if already connected.
+  const offered = PROVIDERS.filter(p => providers[p.type] || connectedFor(p.type));
 
   return (
     <Page theme={theme} density={density} motion={motion} active="settings">
@@ -159,9 +163,9 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
         </Card>
       )}
 
-      {!loading && (
+      {!loading && offered.length > 0 && (
         <section>
-          {PROVIDERS.map(p => {
+          {offered.map(p => {
             const source = connectedFor(p.type);
             return (
               <article key={p.type} className="tv-connect-row">
@@ -192,7 +196,7 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
 
       {!loading && (
         <section>
-          <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>by link · ical / ics</div>
+          <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>{offered.length ? 'or by link' : 'add a calendar by link'}</div>
           {icalSources.map(source => (
             <article key={source.id} className="tv-connect-row">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -207,8 +211,14 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
           ))}
           <Card>
             <p className="tv-prose" style={{ margin: 0, fontSize: 15 }}>
-              Works with any calendar that gives you a subscribe link: Google ("Secret address in iCal format"), Outlook ("Publish calendar" → ICS), Apple iCloud ("Public calendar"), or a university timetable feed.
+              Any calendar with a subscribe link works, read only. Where to find yours:
             </p>
+            <ul className="tv-ui-s" style={{ margin: '6px 0 4px', paddingLeft: 18, lineHeight: 1.6 }}>
+              <li><strong>Google</strong>: on a computer, Settings → your calendar → “Secret address in iCal format”.</li>
+              <li><strong>Outlook</strong>: Settings → Calendar → Shared calendars → Publish a calendar → copy the ICS link.</li>
+              <li><strong>Apple iCloud</strong>: share the calendar, turn on Public Calendar, copy the link.</li>
+              <li><strong>Uni or work timetable</strong>: look for “subscribe” or “iCal” on the timetable page.</li>
+            </ul>
             <input
               className="tv-ui"
               aria-label="calendar name"

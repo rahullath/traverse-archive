@@ -17,7 +17,7 @@ export const GET: APIRoute = async ({ url, redirect, cookies }) => {
     const code = url.searchParams.get("code");
     if (!code) return back("error=missing_code");
 
-    const tokens = await outlookCalendar.exchangeCodeForTokens(code);
+    const tokens = await outlookCalendar.exchangeCodeForTokens(code, url.origin);
     return back(
       await finishCalendarConnection(cookies, "outlook", url.searchParams.get("state"), tokens),
     );
