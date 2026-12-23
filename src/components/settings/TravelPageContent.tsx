@@ -74,7 +74,6 @@ export default function TravelPageContent({ theme, density, motion = true }: Pro
                 <div className="tv-profile-row__meta">
                   {p.travel_minutes} min total
                   {p.departure_slots.length > 0 && `  ·  ${p.departure_slots[0]}`}
-                  {'  ·  max late '}{p.strict_by_default ? '0min (strict)' : '5min'}
                 </div>
               </div>
               <Button variant="ghost" className="tv-inline-btn" onClick={() => removeProfile(p.id)}>remove</Button>
@@ -108,16 +107,17 @@ export default function TravelPageContent({ theme, density, motion = true }: Pro
             />
           </div>
           <div className="tv-actions">
-            <Button variant="primary" hint="strict by default" onClick={addProfile}>Save profile</Button>
+            <Button variant="primary" hint="reused by label" onClick={addProfile}>Save profile</Button>
             <Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
           </div>
         </Card>
       )}
 
       <Card variant="quote">
-        <div className="tv-label">strict-by-default</div>
+        <div className="tv-label">how late is ok</div>
         <p className="tv-prose" style={{ margin: 0 }}>
-          Every anchor assumes <code style={{ fontFamily: 'var(--mono)', background: 'var(--paper-deep)', padding: '1px 5px' }}>max_late_minutes = 0</code> unless you override it on that anchor. Effective deadline is always <em>anchor start + override</em> — never the anchor's own end time.
+          That belongs to the thing, not the place: a GP appointment and a coffee can be in the same street. Set it on each
+          anchor in Plan. It’s guessed from what the anchor is, so you only change it when the guess is wrong.
         </p>
       </Card>
 

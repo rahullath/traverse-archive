@@ -318,9 +318,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
                 normalized_label: normalizedLabel,
                 travel_minutes: parsedManualAnchor.location_travel_minutes,
                 departure_slots: parsedManualAnchor.departure_slots || [],
-                strict_by_default:
-                  Math.max(0, Number(parsedManualAnchor.max_late_minutes || 0)) ===
-                  0,
                 active: true,
                 updated_at: new Date().toISOString(),
               },

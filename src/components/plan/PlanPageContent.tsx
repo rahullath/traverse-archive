@@ -514,7 +514,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
           {profiles.map(p => (
             <button key={p.id} className="tv-btn" onClick={() => chooseTravel({ label: p.label, totalMinutes: p.travel_minutes, maxLateMinutes: p.strict_by_default ? 0 : 5, departureSlots: p.departure_slots, sameLocation: false })}>
               <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>{p.label}</span>
-              <span className="tv-btn__hint">{p.travel_minutes} min{p.strict_by_default ? ' · strict' : ''}</span>
+              <span className="tv-btn__hint">{p.travel_minutes} min</span>
             </button>
           ))}
           {!looksOnline(travelFor.title) && noTravelButton(false)}
