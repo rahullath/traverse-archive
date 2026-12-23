@@ -13,7 +13,7 @@ const {
   title,
   description = 'Executive-function support: what to do now, the steps toward what comes next, and free time left free.',
   canonical = siteUrl(Astro.url.pathname, Astro.url),
-  ogImage = '/icons/favicon-white.png',
+  ogImage = '/og.png',
   // Only the public pages are worth a search result; the app's own pages
   // (today, plan, settings...) are someone's day, not content.
   noindex = !(PUBLIC_PAGES as readonly string[]).includes(Astro.url.pathname.replace(/\/+$/, '') || '/'),
@@ -57,9 +57,12 @@ const ogImageUrl = ogImage.startsWith('http') ? ogImage : siteUrl(ogImage, Astro
     <meta property="og:type" content="website" />
     <meta property="og:image" content={ogImageUrl} />
     <meta property="og:site_name" content="traverse" />
+    {ogImage === '/og.png' && <meta property="og:image:width" content="1200" />}
+    {ogImage === '/og.png' && <meta property="og:image:height" content="630" />}
+    <meta property="og:image:alt" content="traverse: what now? One step at a time. Free, no streaks, no ads, no tracking." />
     {canonical && <meta property="og:url" content={canonical} />}
 
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImageUrl} />

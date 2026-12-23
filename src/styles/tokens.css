@@ -786,3 +786,16 @@ body .tv-app .tv-public-foot__badges > a { padding: 3px 7px; }
    rendered outside .tv-app (the tour) match the theme they picked. */
 html body { background: var(--paper); color: var(--ink); }
 html body:has([data-theme="lamp"]) { background: oklch(0.175 0.010 80); color: oklch(0.92 0.008 80); }
+
+/* Chips: pick one of a few, e.g. what kind of feedback */
+.tv-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+body .tv-app .tv-chip { background: transparent; border: 1px solid var(--rule-strong); padding: 8px 12px; min-height: 40px; min-width: 0; font-family: var(--sans); font-size: 14px; cursor: pointer; }
+body .tv-app .tv-chip--on { background: var(--ink); border-color: var(--ink); color: var(--paper) !important; }
+.tv-feedback__text { resize: vertical; min-height: 120px; font-family: var(--sans); font-size: 16px; line-height: 1.5; }
+.tv-share__preview { padding: 0; overflow: hidden; }
+.tv-share__preview img { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--rule); }
+.tv-share__preview figcaption { padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+.tv-share__url { margin: 0; font-family: var(--mono); word-break: break-all; }
+.tv-share__qr { display: flex; align-items: center; gap: 16px; }
+.tv-share__qr-code { width: 132px; height: 132px; flex: 0 0 auto; border: 1px solid var(--rule); padding: 6px; background: #fff; }
+.tv-share__qr-code svg { width: 100%; height: 100%; display: block; }

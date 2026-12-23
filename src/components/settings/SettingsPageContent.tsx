@@ -266,6 +266,14 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
         </Button>
       </div>
 
+      <section aria-label="feedback and sharing">
+        <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>tell us · pass it on</div>
+        <Setting name="Send feedback" hint="Something broke, an idea, or kind words. Goes straight to the person who makes traverse."
+          control={<Button variant="quiet" className="tv-inline-btn" onClick={() => { window.location.href = '/feedback?from=/settings'; }}>Write</Button>} />
+        <Setting name="Share traverse" hint="Send it to someone who’d get it: share sheet, WhatsApp, email or a QR code."
+          control={<Button variant="quiet" className="tv-inline-btn" onClick={() => { window.location.href = '/share'; }}>Share</Button>} />
+      </section>
+
       <HelpCard />
 
       <Card variant="quote" style={{ marginTop: 16 }}>
