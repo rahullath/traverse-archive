@@ -117,6 +117,8 @@ export interface NowInput {
   stuck?: boolean;
   /** Sunset today, if the user shared a rough location. */
   daylightEnd?: Date;
+  /** Weather is on and it's wet or wild in the next two hours. */
+  badOut?: boolean;
   /**
    * The user answered "you've been up a while, is the getting-ready part
    * done?" with "some of it": show the chain as it is, don't ask again.

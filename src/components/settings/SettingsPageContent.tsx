@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { weatherOn, setWeatherOn } from '@/lib/now/weather';
+import { loadPlace, savePlace } from '@/lib/now/local-store';
 import { giveLinks } from '@/lib/donate';
 import { Page, Setting, Seg, Card, Button, HelpCard, resetTour } from '@/components/tv';
 import { SLEEP_CHOICES, hoursBefore, type Rhythm } from '@/lib/rhythm';
@@ -8,6 +10,38 @@ import { DOSE_PRESETS, MAX_DOSES, newDoseId, type Dose } from '@/lib/meds';
  * Meds at your own times. A dose is a time and the words you use for it.
  * Today mentions it around then; nothing is counted.
  */
+/**
+ * Weather, opt-in and on this device only. It needs the rough place daylight
+ * uses; turning it on asks for one if there isn't one yet.
+ */
+function WeatherSetting() {
+  const [on, setOn] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => setOn(weatherOn()), []);
+  const turnOn = () => {
+    const done = () => { setWeatherOn(true); setOn(true); setNote(null); };
+    if (loadPlace()) return done();
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setNote('This browser can’t share a rough location, so weather can’t work here.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => { savePlace({ lat: pos.coords.latitude, lon: pos.coords.longitude }); done(); },
+      () => setNote('No location shared, so weather stays off. That’s fine.'),
+      { enableHighAccuracy: false, maximumAge: 7 * 24 * 60 * 60_000, timeout: 15_000 },
+    );
+  };
+  return (
+    <section aria-label="weather">
+      <Setting name="Weather"
+        hint="Rain, snow, ice, strong wind or heat around when you leave, on Today. When on, this device asks Open-Meteo, a free weather service, for the forecast at your rough location (to about 10 km), about once an hour. It never goes to us, and nothing is kept."
+        control={<Seg value={on ? 'on' : 'off'} options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
+          onChange={(v) => { if (v === 'on') turnOn(); else { setWeatherOn(false); setOn(false); } }} />} />
+      {note && <p className="tv-ui-s" style={{ margin: '0 0 8px', color: 'var(--ink-soft)' }}>{note}</p>}
+    </section>
+  );
+}
+
 function MedsSettings({ doses, onChange }: { doses: Dose[]; onChange: (next: Dose[]) => void }) {
   const [adding, setAdding] = useState(false);
   const [label, setLabel] = useState('');
@@ -189,6 +223,8 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
       </section>
 
       <MedsSettings doses={meds} onChange={saveMeds} />
+
+      <WeatherSetting />
 
       <section>
         <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>data & connections</div>

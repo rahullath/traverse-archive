@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { weatherOn, loadForecast, weatherAround, badOutSoon, type Hour } from '@/lib/now/weather';
 import type { MirrorData } from '@/types/triage';
 import type { TimeBlock } from '@/types/daily-plan';
 import type { Register } from '@/lib/copy/voice';
@@ -45,7 +46,7 @@ import {
   type Suggestion,
 } from '@/lib/now';
 import type { RoutineStep } from '@/lib/chains/routine';
-import { NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard, TonightCard, MedsNote, needFor } from './NowView';
+import { NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard, TonightCard, MedsNote, WeatherNote, needFor } from './NowView';
 import { dosesNow, dosesTonight, doseKey, type Dose } from '@/lib/meds';
 
 type Mode = 'loading' | 'no-plan' | 'error' | 'declare' | 'timeline' | 'skip' | 'helpful';
@@ -184,6 +185,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   const [upAt, setUpAt] = useState<Date | undefined>(undefined);
   const [stuck, setStuck] = useState<{ at: Date; step: number } | null>(null);
   const [place, setPlace] = useState<{ lat: number; lon: number } | null>(null);
+  const [forecast, setForecast] = useState<Hour[]>([]);
   const [ended, setEnded] = useState(false);
   // Tomorrow's plan, if one is made: undefined = not asked yet, null = none.
   const [tomorrow, setTomorrow] = useState<TimeBlock[] | null | undefined>(undefined);
@@ -465,6 +467,16 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
 
   // ── The now engine ────────────────────────────────────────────────────────
   const chosenIntention = chosen ? intentions.find(i => i.id === chosen.intentionId) ?? null : null;
+  // Weather is opt-in (Settings). The forecast is cached on the device for an hour.
+  const hourNow = clock.getHours();
+  useEffect(() => {
+    if (!place || !weatherOn()) { setForecast([]); return; }
+    let live = true;
+    loadForecast(place).then(h => { if (live) setForecast(h); }).catch(() => { /* offline: no weather */ });
+    return () => { live = false; };
+  }, [place, hourNow]);
+  const badOut = useMemo(() => badOutSoon(forecast, clock), [forecast, clock]);
+
   const now = useMemo(() => {
     const blocks = mode === 'no-plan' ? [] : data?.time_blocks;
     if (blocks === undefined) return null;
@@ -487,10 +499,10 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     const daylightEnd = place ? sunsetOn(clock, place.lat, place.lon) ?? undefined : undefined;
     return whatNow({
       now: clock, anchors, steps, intentions,
-      wakeAt, dayEnd, upAt, stuck: !!stuck, daylightEnd,
+      wakeAt, dayEnd, upAt, stuck: !!stuck, daylightEnd, badOut,
       chainAnswered: chainAnswer === 'some', reset, basicsDone,
     });
-  }, [mode, data, clock, intentions, chosen, chosenIntention, routine, marks, small, chainAnswer, reset, basicsDone, wakeDefault, sleepDefault, upAt, stuck, place]);
+  }, [mode, data, clock, intentions, chosen, chosenIntention, routine, marks, small, chainAnswer, reset, basicsDone, wakeDefault, sleepDefault, upAt, stuck, place, badOut]);
 
   const onSaveIntention = (i: StoredIntention) => { saveIntention(i); setIntentions(loadIntentions()); };
   const onRemoveIntention = (id: string) => { removeIntention(id); setIntentions(loadIntentions()); };
@@ -513,6 +525,14 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     markBasic(id, at);
     setBasicsDone(b => ({ ...b, [id]: at }));
   };
+  // Weather about leaving: only for a trip, and only within the next 12 hours.
+  const weatherText = useMemo(() => {
+    const a = now?.anchor;
+    if (!a || a.travelMinutes <= 0 || !forecast.length) return null;
+    const ahead = a.leaveBy.getTime() - clock.getTime();
+    if (ahead < -30 * 60_000 || ahead > 12 * 60 * 60_000) return null;
+    return weatherAround(forecast, a.leaveBy, 'when you leave')?.text ?? null;
+  }, [now, forecast, clock]);
   const medsDue = useMemo(() => dosesNow(clock, meds, basicsDone), [clock, meds, basicsDone]);
   // Tonight mentions the evening doses that aren't already showing.
   const medsLater = useMemo(
@@ -680,6 +700,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
                 upAt={upAt}
                 onUp={showUp ? onUp : undefined}
               />
+              <WeatherNote text={weatherText} />
               <MedsNote doses={medsDue} onTaken={onTaken} />
             </>
           )}

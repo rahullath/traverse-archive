@@ -43,6 +43,17 @@ function StepRow({ step, onDone, onSkip, onSmall }: { step: StepView; onDone: ()
 // A dose around its time, in the user's own words. "Taken" rests on the device
 // for the day; nothing is counted.
 
+/** One line about weather that changes how you leave. Nothing when it's fine. */
+export function WeatherNote({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <section className="tv-card" aria-label="weather">
+      <div className="tv-label">weather</div>
+      <p className="tv-prose" style={{ margin: '4px 0 0' }}>{text}</p>
+    </section>
+  );
+}
+
 export function MedsNote({ doses, onTaken }: { doses: Dose[]; onTaken: (id: string) => void }) {
   if (!doses.length) return null;
   return (

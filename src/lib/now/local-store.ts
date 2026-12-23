@@ -191,8 +191,9 @@ export function saveStuck(stuck: { at: Date; step: number } | null, now = new Da
 }
 
 /**
- * A rough location for daylight only: rounded to one decimal (~10 km) before
- * it's stored, and never sent anywhere.
+ * A rough location, rounded to one decimal (~10 km) before it's stored. Used
+ * on the device for daylight, and sent only to Open-Meteo if the user turns
+ * weather on. Never to traverse's server.
  */
 export function loadPlace(): { lat: number; lon: number } | null {
   const p = read<{ lat: number; lon: number }>(PLACE_KEY);

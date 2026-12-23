@@ -18,6 +18,8 @@ interface Context {
   state?: EnergyState;
   stuck?: boolean;
   daylightEnd?: Date;
+  /** Wet or wild out soon: no park, and stepping outside drops back. */
+  badOut?: boolean;
   timeOfDay: TimeOfDay;
   /** The user's own read on their space and themselves today. */
   reset?: ResetAnswer;
@@ -94,8 +96,8 @@ function basics(ctx: Context): Scored[] {
       title: 'Step outside',
       firstStep: 'Shoes on. Just to the end of the street.',
       minutes: 10,
-      reason: lightLeft !== null ? `about ${fmtMinutes(Math.floor(lightLeft / 5) * 5)} of light left` : '',
-      score: 1 + (fading ? 1.5 : 0) + (low ? 1 : 0),
+      reason: ctx.badOut ? 'even a doorstep counts in this weather' : lightLeft !== null ? `about ${fmtMinutes(Math.floor(lightLeft / 5) * 5)} of light left` : '',
+      score: ctx.badOut ? 0.4 : 1 + (fading ? 1.5 : 0) + (low ? 1 : 0),
     });
   }
 
@@ -158,7 +160,7 @@ function basics(ctx: Context): Scored[] {
   const h = hourOf(ctx.now);
   const overwhelmed = ctx.state === 'overwhelmed';
   const stuck = !!ctx.stuck;
-  if (!overwhelmed && (lightLeft !== null ? lightLeft >= 90 : h >= 9 && h < 17)) {
+  if (!overwhelmed && !ctx.badOut && (lightLeft !== null ? lightLeft >= 90 : h >= 9 && h < 17)) {
     out.push({
       id: 'basic:park',
       title: 'Go to a park',
@@ -202,6 +204,7 @@ function fromIntentions(intentions: Intention[], ctx: Context): Scored[] {
       if (i.timeOfDay?.length) score += i.timeOfDay.includes(ctx.timeOfDay) ? 1 : -1;
       if (low && i.energy !== 'low') score -= i.energy === 'high' ? 3 : 1.5;
       if (ctx.stuck && i.minutes > 30) score -= 1;
+      if (i.where === 'out' && ctx.badOut) score -= 1.5;
       if (i.where === 'out' && ctx.daylightEnd && ctx.daylightEnd.getTime() - ctx.now.getTime() < 15 * MIN) score -= 2;
       const left = i.timesPerWeek - i.doneThisWeek;
       return {
