@@ -559,7 +559,7 @@
    Auth — oauth rows, divider, form fields
    ============================================================ */
 .tv-oauth__mark {
-  width: 20px; text-align: center;
+  width: 20px; display: inline-flex; align-items: center; justify-content: center;
   font-family: var(--serif); font-size: 15px; color: var(--ink-soft);
 }
 .tv-divider {

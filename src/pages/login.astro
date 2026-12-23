@@ -1,9 +1,12 @@
 ---
-// src/pages/login.astro — sign in / sign up
+// src/pages/login.astro: sign in / sign up
 import Layout from '../layouts/Layout.astro';
 import { AuthScreen } from '../components/auth/AuthScreen.tsx';
+import { enabledProviders } from '../lib/auth/providers';
+// Only providers switched on in Supabase get a button; otherwise email only.
+const providers = enabledProviders(import.meta.env.PUBLIC_OAUTH_PROVIDERS);
 ---
 
-<Layout title="traverse — sign in">
-  <AuthScreen client:load redirectTo="/today" />
+<Layout title="traverse: sign in">
+  <AuthScreen client:load redirectTo="/today" providers={providers} />
 </Layout>
