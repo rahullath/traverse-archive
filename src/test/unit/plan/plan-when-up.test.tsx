@@ -5,7 +5,9 @@ import { PlanResult } from '@/components/plan/PlanPageContent';
 
 // Tomorrow: a reading group at 16:30, online. The chain is planned backward
 // from it (15:13), but brushing teeth at 15:13 is absurd if you're up at 8.
-const t = (h: number, m = 0) => new Date(2026, 11, 23, h, m).toISOString();
+// Always the real tomorrow: the result reads the wake time against that day.
+const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+const t = (h: number, m = 0) => new Date(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate(), h, m).toISOString();
 const step = (id: string, name: string, s: [number, number], e: [number, number]) => ({
   id, planId: 'p', activityName: name, activityType: 'routine', isFixed: true, sequenceOrder: 0, status: 'pending',
   startTime: t(...s), endTime: t(...e),

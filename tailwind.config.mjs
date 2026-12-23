@@ -1,6 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ["./src/**/*.{astro,html,js,jsx,md,mdx,svelte,ts,tsx,vue}"],
+  content: ["./src/**/*.{astro,html,js,jsx,md,mdx,svelte,ts,tsx,vue}", "!./src/test/**"],
   theme: {
     extend: {
       colors: {
@@ -31,7 +31,7 @@ export default {
         "accent-purple": "rgb(var(--accent-purple) / <alpha-value>)",
       },
       fontFamily: {
-        sans:  ["Inter", "system-ui", "sans-serif"],
+        sans:  ["Instrument Sans", "system-ui", "sans-serif"],
         serif: ["Newsreader", "Georgia", "serif"],
         mono:  ["JetBrains Mono", "ui-monospace", "monospace"],
       },

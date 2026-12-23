@@ -17,4 +17,18 @@ export function siteUrl(path: string, requestUrl?: URL): string {
 }
 
 /** Public pages worth indexing. */
-export const PUBLIC_PAGES = ["/", "/about", "/clinical", "/login"] as const;
+export const PUBLIC_PAGES = ["/", "/about", "/clinical", "/compare", "/no-streaks", "/support", "/login"] as const;
+
+/** Where the code lives. PUBLIC_SOURCE_URL overrides it for a fork. */
+export function sourceUrl(): string {
+  return ((import.meta.env.PUBLIC_SOURCE_URL as string | undefined)?.trim() || "https://github.com/rahullath/traverse").replace(/\/+$/, "");
+}
+
+/** The maker's own links, from env, for About and the footer. Unset ones are left out. */
+export function makerLinks(): { name: string; url: string }[] {
+  const env = import.meta.env as Record<string, string | undefined>;
+  return [
+    { name: "LinkedIn", url: env.PUBLIC_LINKEDIN_URL },
+    { name: "portfolio", url: env.PUBLIC_PORTFOLIO_URL },
+  ].filter((l): l is { name: string; url: string } => !!l.url && /^https:\/\//.test(l.url.trim()));
+}

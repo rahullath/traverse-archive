@@ -42,7 +42,9 @@ describe('after the chain, nothing fixed', () => {
     const r = whatNow({ now: at(15), anchors: [], steps: chain(true), intentions: [project, read], stuck: true });
     expect(r.suggestions[0].id).not.toBe('intention:project');
     const ids = r.suggestions.map(s => s.id);
-    expect(ids.indexOf('intention:read')).toBeLessThan(ids.indexOf('intention:project'));
+    // Reading comes before the project, or the project isn't offered at all.
+    expect(ids).toContain('intention:read');
+    if (ids.includes('intention:project')) expect(ids.indexOf('intention:read')).toBeLessThan(ids.indexOf('intention:project'));
   });
 
   it('offers an intention as its first step, with a sensible default', () => {
@@ -100,5 +102,37 @@ describe('chain done before an anchor', () => {
     expect(r.prep).toEqual([]);
     expect(r.anchor?.startBy).toEqual(r.anchor?.leaveBy);
     expect(r.suggestions.length).toBeGreaterThan(0);
+  });
+});
+
+describe('free time is for living too', () => {
+  const day = (h: number, m = 0) => new Date(2026, 11, 22, h, m);
+  const ids = (now: Date, extra: Partial<Parameters<typeof whatNow>[0]> = {}) =>
+    whatNow({ now, anchors: [], steps: [], reset: { space: 'fine', body: 'fresh' }, dayEnd: day(23, 30), ...extra }).suggestions.map(s => s.id);
+
+  it('an afternoon with light left: a park and a friend are offered', () => {
+    const r = ids(day(14), { daylightEnd: day(16, 30) });
+    expect(r).toContain('basic:park');
+    expect(r).toContain('basic:friend');
+  });
+
+  it('no park once the light is going', () => {
+    expect(ids(day(15, 45), { daylightEnd: day(16, 30) })).not.toContain('basic:park');
+  });
+
+  it('the evening: a film comes up, but not a two-hour one started near bed', () => {
+    expect(ids(day(19, 30))[0]).toBe('basic:eat'); // dinner first
+    expect(ids(day(20, 45))[0]).toBe('basic:film');
+    expect(ids(day(22))).not.toContain('basic:film');
+  });
+
+  it('a film never squeezes into an hour', () => {
+    expect(ids(day(19, 30), { dayEnd: day(20, 30) })).not.toContain('basic:film');
+  });
+
+  it('stuck: the body-first basics come before any of these', () => {
+    const r = ids(day(14), { daylightEnd: day(16, 30), stuck: true });
+    expect(r.slice(0, 2)).not.toContain('basic:park');
+    expect(r.slice(0, 2)).not.toContain('basic:film');
   });
 });

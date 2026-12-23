@@ -18,6 +18,8 @@ interface Context {
   state?: EnergyState;
   stuck?: boolean;
   daylightEnd?: Date;
+  /** Wet or wild out soon: no park, and stepping outside drops back. */
+  badOut?: boolean;
   timeOfDay: TimeOfDay;
   /** The user's own read on their space and themselves today. */
   reset?: ResetAnswer;
@@ -94,8 +96,8 @@ function basics(ctx: Context): Scored[] {
       title: 'Step outside',
       firstStep: 'Shoes on. Just to the end of the street.',
       minutes: 10,
-      reason: lightLeft !== null ? `about ${fmtMinutes(Math.floor(lightLeft / 5) * 5)} of light left` : '',
-      score: 1 + (fading ? 1.5 : 0) + (low ? 1 : 0),
+      reason: ctx.badOut ? 'even a doorstep counts in this weather' : lightLeft !== null ? `about ${fmtMinutes(Math.floor(lightLeft / 5) * 5)} of light left` : '',
+      score: ctx.badOut ? 0.4 : 1 + (fading ? 1.5 : 0) + (low ? 1 : 0),
     });
   }
 
@@ -152,6 +154,43 @@ function basics(ctx: Context): Scored[] {
     });
   }
 
+  // Real free time is for living, not only for chores: a park while it's
+  // light, a film in the evening, a friend. Only when there's room for them,
+  // and kept back when the user is stuck: then the body-first things help more.
+  const h = hourOf(ctx.now);
+  const overwhelmed = ctx.state === 'overwhelmed';
+  const stuck = !!ctx.stuck;
+  if (!overwhelmed && !ctx.badOut && (lightLeft !== null ? lightLeft >= 90 : h >= 9 && h < 17)) {
+    out.push({
+      id: 'basic:park',
+      title: 'Go to a park',
+      firstStep: 'Shoes, keys, phone. Head for the nearest bit of green.',
+      minutes: 60,
+      reason: 'while it’s light',
+      score: stuck ? 0.3 : low ? 1.2 : 2,
+    });
+  }
+  out.push({
+    id: 'basic:film',
+    title: 'Watch a film',
+    firstStep: 'Give yourself two minutes to pick one, or put on an old favourite.',
+    minutes: 110,
+    reason: h >= 18 ? 'the evening’s yours' : 'rest counts too',
+    // Not a two-hour film started close to bed.
+    score: stuck ? 0.3 : h >= 18 && h < 21.5 ? 2.4 : low && h < 21.5 ? 1.4 : 0.2,
+  });
+  if (h >= 9) {
+    const late = h >= 21.5;
+    out.push({
+      id: 'basic:friend',
+      title: late ? 'Message a friend' : 'Call or message a friend',
+      firstStep: 'Open your messages and pick one person. “Hey, how are you?” is enough.',
+      minutes: 15,
+      reason: 'a few minutes with someone',
+      score: stuck ? 0.3 : overwhelmed ? 0.8 : 1.7,
+    });
+  }
+
   return out;
 }
 
@@ -165,6 +204,7 @@ function fromIntentions(intentions: Intention[], ctx: Context): Scored[] {
       if (i.timeOfDay?.length) score += i.timeOfDay.includes(ctx.timeOfDay) ? 1 : -1;
       if (low && i.energy !== 'low') score -= i.energy === 'high' ? 3 : 1.5;
       if (ctx.stuck && i.minutes > 30) score -= 1;
+      if (i.where === 'out' && ctx.badOut) score -= 1.5;
       if (i.where === 'out' && ctx.daylightEnd && ctx.daylightEnd.getTime() - ctx.now.getTime() < 15 * MIN) score -= 2;
       const left = i.timesPerWeek - i.doneThisWeek;
       return {

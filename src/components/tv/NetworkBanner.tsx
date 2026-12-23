@@ -24,7 +24,7 @@ export function NetworkBanner({ variant, queuedCount, onInstall, onDismiss }: Ne
       <div className="tv-banner tv-banner--queued">
         <span className="tv-banner__dot" />
         <div className="tv-banner__text">
-          <span className="tv-banner__title">Reconnecting — {queuedCount ?? 0} action{queuedCount === 1 ? '' : 's'} queued</span>
+          <span className="tv-banner__title">Reconnecting: {queuedCount ?? 0} action{queuedCount === 1 ? '' : 's'} queued</span>
           <span className="tv-banner__sub">Complete/skip/edit keep working offline and retry automatically.</span>
         </div>
       </div>

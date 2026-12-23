@@ -13,6 +13,8 @@ export interface Props {
   theme?: 'daylight' | 'lamp';
   density?: 'standard' | 'roomy';
   motion?: boolean;
+  /** Providers whose keys are set on the server. Others aren't offered. */
+  providers?: { google: boolean; outlook: boolean };
 }
 
 const PROVIDERS: Array<{ type: 'google' | 'outlook'; name: string }> = [
@@ -22,7 +24,7 @@ const PROVIDERS: Array<{ type: 'google' | 'outlook'; name: string }> = [
 
 const inputStyle: React.CSSProperties = { border: '1px solid var(--rule-strong)', padding: '10px 12px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--serif)', fontSize: 15, width: '100%', boxSizing: 'border-box', marginTop: 8 };
 
-export default function CalendarPageContent({ theme, density, motion = true }: Props) {
+export default function CalendarPageContent({ theme, density, motion = true, providers = { google: false, outlook: false } }: Props) {
   const [sources, setSources] = useState<Source[]>([]);
   const [loading, setLoading] = useState(true);
   const [connecting, setConnecting] = useState<string | null>(null);
@@ -43,8 +45,8 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
     const params = new URLSearchParams(window.location.search);
     const success = params.get('success');
     const error = params.get('error');
-    if (success) setBanner(`Connected — ${success.replace(/_/g, ' ')}.${params.get('warning') ? ' The first sync failed; try "Sync now".' : ''}`);
-    if (error) setBanner(`Connection failed — ${error.replace(/_/g, ' ')}.`);
+    if (success) setBanner(`Connected: ${success.replace(/_/g, ' ')}.${params.get('warning') ? ' The first sync failed; try "Sync now".' : ''}`);
+    if (error) setBanner(`Connection didn't work: ${error.replace(/_/g, ' ')}.`);
 
     loadSources().finally(() => setLoading(false));
 
@@ -67,7 +69,7 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
       const body = await res.json().catch(() => ({}));
       if (!res.ok || body.queued) throw new Error(body.result?.errors?.[0] || body.error || 'sync failed');
       const r = body.result ?? {};
-      setBanner(`${source.name} synced — ${r.events_added ?? 0} new, ${r.events_updated ?? 0} updated.`);
+      setBanner(`${source.name} synced: ${r.events_added ?? 0} new, ${r.events_updated ?? 0} updated.`);
       await loadSources();
     } catch (e) {
       setBanner(`Couldn't sync ${source.name}: ${e instanceof Error ? e.message : 'try again'}.`);
@@ -139,6 +141,8 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
     `connected${source.last_sync ? ` · synced ${new Date(source.last_sync).toLocaleString()}` : ' · not synced yet'}`;
 
   const anyConnected = sources.some(s => s.is_active);
+  // A provider is offered when it's set up, or still listed if already connected.
+  const offered = PROVIDERS.filter(p => providers[p.type] || connectedFor(p.type));
 
   return (
     <Page theme={theme} density={density} motion={motion} active="settings">
@@ -149,7 +153,7 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
 
       <h1 className="tv-display" style={{ fontSize: 26 }}>Anchors can come from a real calendar.</h1>
       <p className="tv-prose">
-        Connect a calendar to pull events in as candidate anchors. Only event title, start, and end are cached to compute a chain — attendees, descriptions, and locations are never stored.
+        Connect a calendar and its events can become anchors. Only each event's title, start and end are kept. Attendees, descriptions, and locations are never stored.
       </p>
 
       {!online && <NetworkBanner variant="offline" />}
@@ -159,9 +163,9 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
         </Card>
       )}
 
-      {!loading && (
+      {!loading && offered.length > 0 && (
         <section>
-          {PROVIDERS.map(p => {
+          {offered.map(p => {
             const source = connectedFor(p.type);
             return (
               <article key={p.type} className="tv-connect-row">
@@ -192,7 +196,7 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
 
       {!loading && (
         <section>
-          <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>by link · ical / ics</div>
+          <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>{offered.length ? 'or by link' : 'add a calendar by link'}</div>
           {icalSources.map(source => (
             <article key={source.id} className="tv-connect-row">
               <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -207,12 +211,18 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
           ))}
           <Card>
             <p className="tv-prose" style={{ margin: 0, fontSize: 15 }}>
-              Works with any calendar that gives you a subscribe link — Google ("Secret address in iCal format"), Outlook ("Publish calendar" → ICS), Apple iCloud ("Public calendar"), or a university timetable feed.
+              Any calendar with a subscribe link works, read only. Where to find yours:
             </p>
+            <ul className="tv-ui-s" style={{ margin: '6px 0 4px', paddingLeft: 18, lineHeight: 1.6 }}>
+              <li><strong>Google</strong>: on a computer, Settings → your calendar → “Secret address in iCal format”.</li>
+              <li><strong>Outlook</strong>: Settings → Calendar → Shared calendars → Publish a calendar → copy the ICS link.</li>
+              <li><strong>Apple iCloud</strong>: share the calendar, turn on Public Calendar, copy the link.</li>
+              <li><strong>Uni or work timetable</strong>: look for “subscribe” or “iCal” on the timetable page.</li>
+            </ul>
             <input
               className="tv-ui"
               aria-label="calendar name"
-              placeholder="Name — e.g. Uni timetable"
+              placeholder="Name, e.g. Uni timetable"
               value={icalName}
               onChange={e => setIcalName(e.target.value)}
               style={inputStyle}
@@ -237,7 +247,7 @@ export default function CalendarPageContent({ theme, density, motion = true }: P
       <Card>
         <div className="tv-label">what becomes an anchor</div>
         <p className="tv-prose" style={{ margin: 0, fontSize: 15 }}>
-          Only events you mark as anchors show up in the chain builder — a synced calendar is a menu, not an automatic import. All-day events and declined invites are ignored by default.
+          Only events you mark as anchors show up in Plan. A synced calendar is a menu, not an automatic import. All-day events and declined invites are ignored by default.
         </p>
       </Card>
 

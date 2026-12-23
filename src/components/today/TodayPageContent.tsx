@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { weatherOn, loadForecast, weatherAround, badOutSoon, type Hour } from '@/lib/now/weather';
 import type { MirrorData } from '@/types/triage';
 import type { TimeBlock } from '@/types/daily-plan';
 import type { Register } from '@/lib/copy/voice';
@@ -45,7 +46,8 @@ import {
   type Suggestion,
 } from '@/lib/now';
 import type { RoutineStep } from '@/lib/chains/routine';
-import { NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard, TonightCard, needFor } from './NowView';
+import { NowCard, SkipChooser, NextThing, Unstick, IntentionsEditor, TomorrowCard, TonightCard, MedsNote, WeatherNote, needFor } from './NowView';
+import { dosesNow, dosesTonight, doseKey, type Dose } from '@/lib/meds';
 
 type Mode = 'loading' | 'no-plan' | 'error' | 'declare' | 'timeline' | 'skip' | 'helpful';
 
@@ -64,6 +66,8 @@ export interface Props {
   rhythmSet?: boolean;
   /** Who is signed in: keeps the device copy of the day per person. */
   userKey?: string;
+  /** Meds at the user's own times (Settings → meds). */
+  meds?: Dose[];
 }
 
 // The last copy of the day, kept on the device, so Today opens at once and
@@ -147,7 +151,7 @@ export default function TodayPage(props: Props) {
       fallback={(_error, reset) => (
         <Page theme={props.theme} density={props.density} motion={props.motion} active="today">
           <ErrorFallback
-            message="Today hit an error while rendering. Your plan is safe on the server — nothing was lost."
+            message="Today hit an error while rendering. Your plan is safe on the server. Nothing was lost."
             onRetry={reset}
             retryLabel="Try again"
             onSecondary={() => { window.location.reload(); }}
@@ -161,7 +165,7 @@ export default function TodayPage(props: Props) {
   );
 }
 
-function TodayPageContent({ voice, theme, density, motion = true, timeFormat = 'clock', wakeDefault, sleepDefault, sleepNeed, rhythmSet = true, userKey }: Props) {
+function TodayPageContent({ voice, theme, density, motion = true, timeFormat = 'clock', wakeDefault, sleepDefault, sleepNeed, rhythmSet = true, userKey, meds = [] }: Props) {
   const [mode, setMode] = useState<Mode>('loading');
   const [data, setData] = useState<MirrorData | null>(null);
   const [clock, setClock] = useState(() => new Date());
@@ -181,6 +185,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   const [upAt, setUpAt] = useState<Date | undefined>(undefined);
   const [stuck, setStuck] = useState<{ at: Date; step: number } | null>(null);
   const [place, setPlace] = useState<{ lat: number; lon: number } | null>(null);
+  const [forecast, setForecast] = useState<Hour[]>([]);
   const [ended, setEnded] = useState(false);
   // Tomorrow's plan, if one is made: undefined = not asked yet, null = none.
   const [tomorrow, setTomorrow] = useState<TimeBlock[] | null | undefined>(undefined);
@@ -455,8 +460,6 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
   const handleFeltHelpful = async (response: string) => {
     // Best-effort: the day-close signal must never block leaving the screen.
     await mutate('/api/analytics/felt-helpful', 'POST', { response, date: new Date().toISOString().split('T')[0] });
-    // Marks phase-2 onboarding presets as eligible to surface once, next visit.
-    await mutate('/api/auth/preferences', 'PUT', { phase2_eligible_at: new Date().toISOString() });
     markEnded(true);
     setEnded(true);
     setMode(m => (m === 'helpful' ? (data ? 'timeline' : 'no-plan') : m));
@@ -464,6 +467,16 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
 
   // ── The now engine ────────────────────────────────────────────────────────
   const chosenIntention = chosen ? intentions.find(i => i.id === chosen.intentionId) ?? null : null;
+  // Weather is opt-in (Settings). The forecast is cached on the device for an hour.
+  const hourNow = clock.getHours();
+  useEffect(() => {
+    if (!place || !weatherOn()) { setForecast([]); return; }
+    let live = true;
+    loadForecast(place).then(h => { if (live) setForecast(h); }).catch(() => { /* offline: no weather */ });
+    return () => { live = false; };
+  }, [place, hourNow]);
+  const badOut = useMemo(() => badOutSoon(forecast, clock), [forecast, clock]);
+
   const now = useMemo(() => {
     const blocks = mode === 'no-plan' ? [] : data?.time_blocks;
     if (blocks === undefined) return null;
@@ -486,10 +499,10 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     const daylightEnd = place ? sunsetOn(clock, place.lat, place.lon) ?? undefined : undefined;
     return whatNow({
       now: clock, anchors, steps, intentions,
-      wakeAt, dayEnd, upAt, stuck: !!stuck, daylightEnd,
+      wakeAt, dayEnd, upAt, stuck: !!stuck, daylightEnd, badOut,
       chainAnswered: chainAnswer === 'some', reset, basicsDone,
     });
-  }, [mode, data, clock, intentions, chosen, chosenIntention, routine, marks, small, chainAnswer, reset, basicsDone, wakeDefault, sleepDefault, upAt, stuck, place]);
+  }, [mode, data, clock, intentions, chosen, chosenIntention, routine, marks, small, chainAnswer, reset, basicsDone, wakeDefault, sleepDefault, upAt, stuck, place, badOut]);
 
   const onSaveIntention = (i: StoredIntention) => { saveIntention(i); setIntentions(loadIntentions()); };
   const onRemoveIntention = (id: string) => { removeIntention(id); setIntentions(loadIntentions()); };
@@ -512,6 +525,21 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
     markBasic(id, at);
     setBasicsDone(b => ({ ...b, [id]: at }));
   };
+  // Weather about leaving: only for a trip, and only within the next 12 hours.
+  const weatherText = useMemo(() => {
+    const a = now?.anchor;
+    if (!a || a.travelMinutes <= 0 || !forecast.length) return null;
+    const ahead = a.leaveBy.getTime() - clock.getTime();
+    if (ahead < -30 * 60_000 || ahead > 12 * 60 * 60_000) return null;
+    return weatherAround(forecast, a.leaveBy, 'when you leave')?.text ?? null;
+  }, [now, forecast, clock]);
+  const medsDue = useMemo(() => dosesNow(clock, meds, basicsDone), [clock, meds, basicsDone]);
+  // Tonight mentions the evening doses that aren't already showing.
+  const medsLater = useMemo(
+    () => dosesTonight(clock, meds, basicsDone).filter(d => !medsDue.some(m => m.id === d.id)),
+    [clock, meds, basicsDone, medsDue],
+  );
+  const onTaken = (id: string) => onDoneBasic(doseKey(id));
   const setStuckStep = (next: { at: Date; step: number } | null) => { saveStuck(next); setStuck(next); };
   const onStuck = () => setStuckStep({ at: new Date(), step: 0 });
   const onDoing = (sg: Suggestion) => {
@@ -615,7 +643,8 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
             <h1 className="tv-display">That’s the day.</h1>
             <p className="tv-prose" style={{ margin: 0 }}>Nothing else is asked of you today.</p>
           </section>
-          {night && <TonightCard night={night.n} target={night.target} timeFormat={timeFormat} rhythmSet={rhythmSet} />}
+          <MedsNote doses={medsDue} onTaken={onTaken} />
+          {night && <TonightCard night={night.n} target={night.target} timeFormat={timeFormat} rhythmSet={rhythmSet} meds={medsLater} />}
           {tomorrow && <TomorrowCard blocks={tomorrow} timeFormat={timeFormat} />}
           {tomorrow === null && (
             <div className="tv-actions">
@@ -636,7 +665,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
 
       {!ended && mode === 'error' && (
         <ErrorFallback
-          message="Today couldn't load your plan. It's safe on the server — nothing was lost."
+          message="Today couldn't load your plan. It's safe on the server. Nothing was lost."
           onRetry={load}
           retryLabel="Reload today"
           onSecondary={() => { window.location.href = '/plan'; }}
@@ -671,6 +700,8 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
                 upAt={upAt}
                 onUp={showUp ? onUp : undefined}
               />
+              <WeatherNote text={weatherText} />
+              <MedsNote doses={medsDue} onTaken={onTaken} />
             </>
           )}
           <NextThing
@@ -707,7 +738,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
         </>
       )}
 
-      {!ended && night && showNow && !stuck && <TonightCard night={night.n} target={night.target} timeFormat={timeFormat} rhythmSet={rhythmSet} />}
+      {!ended && night && showNow && !stuck && <TonightCard night={night.n} target={night.target} timeFormat={timeFormat} rhythmSet={rhythmSet} meds={medsLater} />}
       {!ended && evening && tomorrow && showNow && !stuck && <TomorrowCard blocks={tomorrow} timeFormat={timeFormat} />}
 
       {!ended && mode === 'no-plan' && (

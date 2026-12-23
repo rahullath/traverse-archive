@@ -1,6 +1,99 @@
-import React, { useState } from 'react';
-import { Page, Setting, Seg, Card, Button, HelpCard } from '@/components/tv';
+import React, { useEffect, useState } from 'react';
+import { weatherOn, setWeatherOn } from '@/lib/now/weather';
+import { loadPlace, savePlace } from '@/lib/now/local-store';
+import { giveLinks } from '@/lib/donate';
+import { Page, Setting, Seg, Card, Button, HelpCard, resetTour } from '@/components/tv';
 import { SLEEP_CHOICES, hoursBefore, type Rhythm } from '@/lib/rhythm';
+import { DOSE_PRESETS, MAX_DOSES, newDoseId, type Dose } from '@/lib/meds';
+
+/**
+ * Meds at your own times. A dose is a time and the words you use for it.
+ * Today mentions it around then; nothing is counted.
+ */
+/**
+ * Weather, opt-in and on this device only. It needs the rough place daylight
+ * uses; turning it on asks for one if there isn't one yet.
+ */
+function WeatherSetting() {
+  const [on, setOn] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => setOn(weatherOn()), []);
+  const turnOn = () => {
+    const done = () => { setWeatherOn(true); setOn(true); setNote(null); };
+    if (loadPlace()) return done();
+    if (typeof navigator === 'undefined' || !('geolocation' in navigator)) {
+      setNote('This browser can’t share a rough location, so weather can’t work here.');
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => { savePlace({ lat: pos.coords.latitude, lon: pos.coords.longitude }); done(); },
+      () => setNote('No location shared, so weather stays off. That’s fine.'),
+      { enableHighAccuracy: false, maximumAge: 7 * 24 * 60 * 60_000, timeout: 15_000 },
+    );
+  };
+  return (
+    <section aria-label="weather">
+      <Setting name="Weather"
+        hint="Rain, snow, ice, strong wind or heat around when you leave, on Today. When on, this device asks Open-Meteo, a free weather service, for the forecast at your rough location (to about 10 km), about once an hour. It never goes to us, and nothing is kept."
+        control={<Seg value={on ? 'on' : 'off'} options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]}
+          onChange={(v) => { if (v === 'on') turnOn(); else { setWeatherOn(false); setOn(false); } }} />} />
+      {note && <p className="tv-ui-s" style={{ margin: '0 0 8px', color: 'var(--ink-soft)' }}>{note}</p>}
+    </section>
+  );
+}
+
+function MedsSettings({ doses, onChange }: { doses: Dose[]; onChange: (next: Dose[]) => void }) {
+  const [adding, setAdding] = useState(false);
+  const [label, setLabel] = useState('');
+  const [at, setAt] = useState('19:30');
+  const sorted = [...doses].sort((a, b) => a.at.localeCompare(b.at));
+  const add = (d: { label: string; at: string }) => {
+    onChange([...doses, { id: newDoseId(), label: d.label.trim() || d.at, at: d.at }]);
+    setAdding(false); setLabel(''); setAt('19:30');
+  };
+  const field: React.CSSProperties = { border: '1px solid var(--rule-strong)', padding: '6px 8px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--mono)', fontSize: 13 };
+  return (
+    <section id="meds" aria-label="meds">
+      <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>meds</div>
+      <p className="tv-ui-s" style={{ margin: '0 0 8px' }}>
+        If you take any, add when. Today mentions each one around its time, in your words. Only you see it, and
+        nothing is counted.
+      </p>
+      {sorted.map(d => (
+        <div key={d.id} className="tv-profile-row">
+          <div className="tv-profile-row__label">{d.label} <span className="tv-ui-s">· {d.at}</span></div>
+          <button className="tv-close" aria-label={`remove ${d.label}`} onClick={() => onChange(doses.filter(x => x.id !== d.id))}>remove</button>
+        </div>
+      ))}
+      {doses.length < MAX_DOSES && !adding && (
+        <button className="tv-btn" onClick={() => setAdding(true)}>
+          <span>+ add a time</span><span className="tv-btn__hint">{doses.length ? 'another one' : 'optional'}</span>
+        </button>
+      )}
+      {adding && (
+        <Card>
+          <div className="tv-label">when do you take it?</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, margin: '6px 0 10px' }}>
+            {DOSE_PRESETS.filter(p => !doses.some(d => d.label === p.label)).map(p => (
+              <button key={p.label} className="tv-btn tv-btn--quiet" style={{ width: 'auto' }} onClick={() => { setLabel(p.label); setAt(p.at); }}>
+                <span>{p.label}</span>
+              </button>
+            ))}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <input aria-label="dose name" placeholder="e.g. after dinner" value={label} onChange={e => setLabel(e.target.value)} style={{ ...field, fontFamily: 'var(--serif)', fontSize: 15, flex: '1 1 160px' }} />
+            <span className="tv-ui-s">around</span>
+            <input type="time" aria-label="dose time" value={at} onChange={e => setAt(e.target.value)} style={field} />
+          </div>
+          <div className="tv-actions">
+            <Button variant="primary" hint="save" onClick={() => add({ label, at })}>Add</Button>
+            <Button variant="ghost" onClick={() => setAdding(false)}>Cancel</Button>
+          </div>
+        </Card>
+      )}
+    </section>
+  );
+}
 
 type Theme = 'daylight' | 'lamp';
 type Motion = 'full' | 'off';
@@ -20,9 +113,10 @@ export interface Props {
   /** Saved rhythm, or a starting point from onboarding. */
   rhythm?: Rhythm;
   rhythmSaved?: boolean;
+  meds?: Dose[];
 }
 
-const DONATION_URL = import.meta.env.PUBLIC_DONATION_URL as string | undefined;
+const GIVE = giveLinks(import.meta.env.PUBLIC_DONATION_URL as string | undefined);
 
 function save(patch: Record<string, unknown>) {
   fetch('/api/auth/preferences', {
@@ -32,7 +126,9 @@ function save(patch: Record<string, unknown>) {
   }).catch(() => {});
 }
 
-export default function SettingsPageContent({ email, theme: initTheme, motion: initMotion, density: initDensity, voice: initVoice, timeFormat: initTimeFormat, anchorless: initAnchorless, rhythm: initRhythm = { wake: '08:00', hours: 8 }, rhythmSaved = false }: Props) {
+export default function SettingsPageContent({ email, theme: initTheme, motion: initMotion, density: initDensity, voice: initVoice, timeFormat: initTimeFormat, anchorless: initAnchorless, rhythm: initRhythm = { wake: '08:00', hours: 8 }, rhythmSaved = false, meds: initMeds = [] }: Props) {
+  const [meds, setMeds] = useState<Dose[]>(initMeds);
+  const saveMeds = (next: Dose[]) => { setMeds(next); save({ meds: next }); };
   const [rhythm, setRhythm] = useState<Rhythm>(initRhythm);
   const [rhythmIsSaved, setRhythmIsSaved] = useState(rhythmSaved);
   const saveRhythm = (next: Rhythm) => {
@@ -57,13 +153,13 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
 
       <h1 className="tv-display" style={{ fontSize: 28 }}>How should the app feel today?</h1>
       <p className="tv-prose">
-        These settings sync to your account so they follow you across devices. No analytics tracking, no behavioural model — just comfort preferences.
+        These settings sync to your account so they follow you across devices. No analytics, no behavioural model, just comfort preferences.
       </p>
 
       <section>
         <div className="tv-label" style={{ paddingTop: 8, paddingBottom: 4 }}>sensory</div>
 
-        <Setting name="Theme" hint="Paper-light is the default. Lamp is a low-stim warm dark — not pure black."
+        <Setting name="Theme" hint="Paper-light is the default. Lamp is a low-stim warm dark, not pure black."
           control={
             <Seg value={theme} options={[{ value: 'daylight', label: 'Daylight' }, { value: 'lamp', label: 'Lamp' }]}
               onChange={(v) => { setTheme(v as Theme); save({ theme: v }); }} />
@@ -126,6 +222,10 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
           } />
       </section>
 
+      <MedsSettings doses={meds} onChange={saveMeds} />
+
+      <WeatherSetting />
+
       <section>
         <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>data & connections</div>
 
@@ -152,7 +252,7 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
         <Setting name="Export my data" hint="Your raw preferences record, as stored."
           control={<Button variant="quiet" className="tv-inline-btn" onClick={() => { window.location.href = '/api/auth/preferences'; }}>Export</Button>} />
 
-        <Setting name="Delete account" hint="Removes your account and everything stored with it. Permanent — there is no undo."
+        <Setting name="Delete account" hint="Removes your account and everything stored with it. Permanent. There is no undo."
           control={!deleting
             ? <Button variant="quiet" className="tv-inline-btn" onClick={() => setDeleting(true)}>Delete…</Button>
             : <span className="tv-ui-s">below ↓</span>} />
@@ -160,19 +260,25 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
         {deleting && <DeleteAccount onCancel={() => setDeleting(false)} />}
       </section>
 
+      <div className="tv-actions">
+        <Button variant="quiet" hint="2 min" onClick={() => { resetTour(); window.location.href = '/today?tour'; }}>
+          Show the tour again
+        </Button>
+      </div>
+
       <HelpCard />
 
       <Card variant="quote" style={{ marginTop: 16 }}>
         <div className="tv-label">a note</div>
         <p className="tv-prose" style={{ margin: 0 }}>
-          The app does not analytics-log anything. No behavioural model of you is built. The point of this software is that you can stop using it when you no longer need it — not that you stay forever.
+          Nothing is logged for analytics, and no model of your behaviour is built. The point of this software is that you can stop using it when you no longer need it. Not that you stay forever.
         </p>
       </Card>
 
       <Card style={{ marginTop: 16 }}>
         <div className="tv-label">tracking habits?</div>
         <p className="tv-prose" style={{ margin: 0 }}>
-          traverse doesn't track habits or streaks — it helps you get through today. If you want a tracker,{' '}
+          traverse doesn't track habits or streaks. It helps you get through today. If you want a tracker,{' '}
           <a href="https://loophabits.org" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>Loop Habit Tracker</a>{' '}
           is a good one: free, open source, no ads, and your data stays on your phone. We're not affiliated; we just like it.
         </p>
@@ -181,14 +287,15 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
       <Card style={{ marginTop: 16 }}>
         <div className="tv-label">support traverse</div>
         <p className="tv-prose" style={{ margin: 0 }}>
-          traverse is free and stays free — no trial, no paywall, nothing gets locked.
-          {DONATION_URL ? (
+          traverse is free and stays free: no trial, no paywall, nothing gets locked.
+          {GIVE.length > 0 ? (
             <>
               {' '}If it's carried some of the load for you and you have spare to give,{' '}
-              <a href={DONATION_URL} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>a small donation</a>{' '}
+              <a href={GIVE[0].url} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)' }}>a small donation</a>{' '}
               keeps it running. Entirely optional.
             </>
-          ) : null}
+          ) : null}{' '}
+          <a href="/support" style={{ color: 'var(--accent)' }}>Where it goes, and free ways to help</a>.
         </p>
       </Card>
 

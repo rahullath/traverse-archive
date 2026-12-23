@@ -3,6 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import SettingsPageContent from '../components/settings/SettingsPageContent';
 import { createServerAuth } from '../lib/auth/simple-multi-user';
 import { rhythmDefaults, parseRhythm, DEFAULT_SLEEP_HOURS } from '../lib/rhythm';
+import { parseDoses } from '../lib/meds';
 
 const serverAuth = createServerAuth(Astro.cookies);
 const user = await serverAuth.getUser();
@@ -31,7 +32,7 @@ const defaults = rhythmDefaults(prefs);
 const rhythm = saved ?? { wake: defaults.wake && /^\d{2}:\d{2}$/.test(defaults.wake) ? defaults.wake : '08:00', hours: DEFAULT_SLEEP_HOURS };
 ---
 
-<Layout title="traverse — settings">
+<Layout title="traverse: settings">
   <SettingsPageContent
     client:load
     email={user.email ?? ''}
@@ -43,5 +44,6 @@ const rhythm = saved ?? { wake: defaults.wake && /^\d{2}:\d{2}$/.test(defaults.w
     anchorless={anchorless}
     rhythm={rhythm}
     rhythmSaved={!!saved}
+    meds={parseDoses(prefs.meds) ?? []}
   />
 </Layout>

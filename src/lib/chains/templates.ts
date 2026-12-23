@@ -11,7 +11,6 @@ export const DEFAULT_GATE_TAGS = [
   "phone",
   "water",
   "meds",
-  "cat-fed",
   "bag-packed",
 ];
 
@@ -32,13 +31,6 @@ export const CHAIN_TEMPLATES: Record<AnchorType, ChainTemplate> = {
   class: {
     anchor_type: "class",
     steps: [
-      {
-        id: "feed-cat",
-        name: "Feed cat",
-        duration_estimate: 5,
-        is_required: true,
-        can_skip_when_late: false,
-      },
       {
         id: "bathroom",
         name: "Bathroom",
@@ -100,13 +92,6 @@ export const CHAIN_TEMPLATES: Record<AnchorType, ChainTemplate> = {
   seminar: {
     anchor_type: "seminar",
     steps: [
-      {
-        id: "feed-cat",
-        name: "Feed cat",
-        duration_estimate: 5,
-        is_required: true,
-        can_skip_when_late: false,
-      },
       {
         id: "bathroom",
         name: "Bathroom",
@@ -175,13 +160,6 @@ export const CHAIN_TEMPLATES: Record<AnchorType, ChainTemplate> = {
   workshop: {
     anchor_type: "workshop",
     steps: [
-      {
-        id: "feed-cat",
-        name: "Feed cat",
-        duration_estimate: 5,
-        is_required: true,
-        can_skip_when_late: false,
-      },
       {
         id: "bathroom",
         name: "Bathroom",
@@ -304,13 +282,6 @@ export const CHAIN_TEMPLATES: Record<AnchorType, ChainTemplate> = {
   other: {
     anchor_type: "other",
     steps: [
-      {
-        id: "feed-cat",
-        name: "Feed cat",
-        duration_estimate: 5,
-        is_required: true,
-        can_skip_when_late: false,
-      },
       {
         id: "bathroom",
         name: "Bathroom",

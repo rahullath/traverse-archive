@@ -8,6 +8,7 @@ export { Label }        from './Label';
 export { Mark }         from './Mark';
 export { NetworkBanner } from './NetworkBanner';
 export { Page }         from './Page';
+export { Tour, resetTour, tourDone } from './Tour';
 export { Prompt }       from './Prompt';
 export { Prose }        from './Prose';
 export { Rule }         from './Rule';

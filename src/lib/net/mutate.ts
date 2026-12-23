@@ -37,7 +37,7 @@ export async function mutate<T = unknown>(
     });
   } catch {
     // Only reached for endpoints the offline queue doesn't cover.
-    return { ok: false, status: 0, message: "No connection — try again in a moment." };
+    return { ok: false, status: 0, message: "No connection. Try again in a moment." };
   }
 
   let data: any = null;

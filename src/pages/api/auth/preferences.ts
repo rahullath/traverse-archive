@@ -2,6 +2,7 @@
 import type { APIRoute } from "astro";
 import { createServerAuth } from "../../../lib/auth/simple-multi-user";
 import { parseRhythm } from "../../../lib/rhythm";
+import { parseDoses } from "../../../lib/meds";
 
 function getDefaultPreferences() {
   return {
@@ -157,6 +158,7 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
       "anchorless",
       "phase2_eligible_at",
       "rhythm",
+      "meds",
     ];
 
     // Your rhythm is validated, not stored as sent.
@@ -169,6 +171,17 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
         });
       }
       updates.rhythm = rhythm;
+    }
+
+    if ("meds" in updates) {
+      const meds = parseDoses(updates.meds);
+      if (!meds) {
+        return new Response(JSON.stringify({ success: false, error: "Invalid meds" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      updates.meds = meds;
     }
 
     const sanitizedUpdates = Object.keys(updates)

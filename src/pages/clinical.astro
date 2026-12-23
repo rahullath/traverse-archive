@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import PublicFooter from '../components/site/PublicFooter.astro';
 import ClinicalPageContent from '../components/clinical/ClinicalPageContent';
 import { createServerAuth } from '../lib/auth/simple-multi-user';
 
@@ -20,6 +21,10 @@ if (user) {
 }
 ---
 
-<Layout title="traverse — clinical reading">
+<Layout
+  title="traverse: the clinical reasoning"
+  description="The ideas behind traverse: working backward from fixed anchors, keystone steps, behavioural activation and choice, with no streaks or tracking."
+>
   <ClinicalPageContent client:load theme={theme} density={density} motion={motion} loggedIn={!!user} />
+  {!user && <div class="tv-app" data-theme="daylight"><div class="tv-page" style="padding-top: 0"><PublicFooter /></div></div>}
 </Layout>

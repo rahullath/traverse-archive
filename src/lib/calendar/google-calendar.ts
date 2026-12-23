@@ -32,10 +32,11 @@ interface GoogleCalendarListResponse {
 export class GoogleCalendarIntegration {
   private readonly clientId: string;
   private readonly clientSecret: string;
-  private readonly redirectUri: string;
+  private readonly pinnedRedirect: string;
   private readonly scopes = [
+    // Read only: traverse never writes to a calendar, and a read-only scope
+    // makes Google's app verification lighter.
     "https://www.googleapis.com/auth/calendar.readonly",
-    "https://www.googleapis.com/auth/calendar.events",
   ];
 
   constructor() {
@@ -46,18 +47,29 @@ export class GoogleCalendarIntegration {
         : process.env;
     this.clientId = env.GOOGLE_CLIENT_ID || "";
     this.clientSecret = env.GOOGLE_CLIENT_SECRET || "";
-    this.redirectUri =
-      env.GOOGLE_REDIRECT_URI ||
-      `${env.SITE || "http://localhost:4321"}/api/calendar/google/callback`;
+    this.pinnedRedirect = env.GOOGLE_REDIRECT_URI || "";
   }
 
   /**
    * Generate OAuth authorization URL
    */
-  getAuthUrl(state?: string): string {
+  /** Set up: both keys present. Without them the Connect button isn't offered. */
+  get configured(): boolean {
+    return !!(this.clientId && this.clientSecret);
+  }
+
+  /**
+   * The callback on the address that served the request, so any domain works
+   * once it's added to the provider's allowed redirects. *_REDIRECT_URI pins it.
+   */
+  redirectFor(origin: string): string {
+    return this.pinnedRedirect || `${origin.replace(/\/+$/, "")}/api/calendar/google/callback`;
+  }
+
+  getAuthUrl(state: string | undefined, origin: string): string {
     const params = new URLSearchParams({
       client_id: this.clientId,
-      redirect_uri: this.redirectUri,
+      redirect_uri: this.redirectFor(origin),
       scope: this.scopes.join(" "),
       response_type: "code",
       access_type: "offline",
@@ -71,7 +83,7 @@ export class GoogleCalendarIntegration {
   /**
    * Exchange authorization code for access token
    */
-  async exchangeCodeForTokens(code: string): Promise<{
+  async exchangeCodeForTokens(code: string, origin: string): Promise<{
     access_token: string;
     refresh_token: string;
     expires_in: number;
@@ -87,7 +99,7 @@ export class GoogleCalendarIntegration {
         client_secret: this.clientSecret,
         code,
         grant_type: "authorization_code",
-        redirect_uri: this.redirectUri,
+        redirect_uri: this.redirectFor(origin),
       }),
     });
 

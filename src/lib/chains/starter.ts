@@ -49,9 +49,9 @@ export const STARTER_CARDS: StarterCard[] = [
   },
   {
     id: "meds",
-    name: "Take meds",
+    name: "Take morning meds",
     purpose: "body",
-    why: "Tied to the chain, so it doesn't rely on remembering.",
+    why: "Only if you take a dose in the morning. Other times go in Settings, and Today mentions them then.",
     minutes: 2,
     tier: "essential",
   },

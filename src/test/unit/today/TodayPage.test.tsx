@@ -90,7 +90,7 @@ describe("TodayPage actions", () => {
     mirror = mirrorFor(240);
     render(<TodayPage voice="plain" />);
     fireEvent.click(await screen.findByText("Declare a state"));
-    for (const label of ["Just starting the day.", "Ready — I just need to leave.", "Somewhere in the middle.", "I'm already there.", "It's not happening today.", "Just looking."]) {
+    for (const label of ["Just starting the day.", "Ready. I just need to leave.", "Somewhere in the middle.", "I'm already there.", "It's not happening today.", "Just looking."]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
     fireEvent.click(screen.getByText("Somewhere in the middle."));
@@ -459,5 +459,19 @@ describe("TodayPage opens on the device's copy of the day", () => {
     render(<TodayPage voice="plain" userKey="u1" />);
     await new Promise(r => setTimeout(r, 20));
     expect(screen.queryByText(/Someone else|Long ago/)).toBeNull();
+  });
+});
+
+describe("TodayPage: meds at their own time", () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); localStorage.clear(); });
+  it("after dinner, the dose shows; taken hides it for the day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(new Date().setHours(19, 40, 0, 0)));
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 404 }))));
+    render(<TodayPage voice="plain" meds={[{ id: "a", at: "19:30", label: "after dinner" }]} />);
+    const meds = await screen.findByRole("region", { name: "meds" });
+    expect(within(meds).getByText("Your meds, after dinner.")).toBeTruthy();
+    fireEvent.click(within(meds).getByText("Taken"));
+    expect(screen.queryByRole("region", { name: "meds" })).toBeNull();
   });
 });

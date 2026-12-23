@@ -3,7 +3,7 @@
    Import AFTER messy-theme.css. Variable names don't conflict.
    ============================================================ */
 
-@import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Instrument+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@300;400;500;600&display=swap');
+/* Fonts are linked in Layout.astro <head>, not @imported: an @import waits for this file first. */
 
 :root {
   /* — Daylight (calm light) — */
@@ -13,7 +13,7 @@
   --rule-strong:   oklch(0.74 0.012 80);
   --ink:           oklch(0.22 0.018 70);
   --ink-soft:      oklch(0.42 0.015 70);
-  --ink-mute:      oklch(0.62 0.012 70);
+  --ink-mute:      oklch(0.53 0.012 70); /* 4.5:1 on paper (WCAG AA) */
   --ink-trace:     oklch(0.80 0.010 70);
   --accent:        oklch(0.42 0.085 245);
   --accent-soft:   oklch(0.55 0.060 245);
@@ -29,7 +29,7 @@
   --rule-strong:   oklch(0.40 0.010 80);
   --ink:           oklch(0.92 0.008 80);
   --ink-soft:      oklch(0.72 0.010 80);
-  --ink-mute:      oklch(0.52 0.010 80);
+  --ink-mute:      oklch(0.64 0.010 80); /* 4.5:1 on lamp paper (WCAG AA) */
   --ink-trace:     oklch(0.35 0.010 80);
   --accent:        oklch(0.75 0.070 240);
   --accent-soft:   oklch(0.62 0.060 240);
@@ -349,6 +349,12 @@
 .tv-pager-dots { display: flex; gap: 6px; justify-content: center; padding: var(--space-3) 0; }
 .tv-pager-dots span { width: 18px; height: 1px; background: var(--rule-strong); display: inline-block; }
 .tv-pager-dots span[aria-current="true"] { background: var(--ink); }
+/* Tappable dots: a 44px target around each line. */
+.tv-pager-dots--tap { gap: 0; }
+.tv-pager-dots--tap button { background: none; border: 0; padding: 20px 6px; cursor: pointer; }
+.tv-pager-dots--tap button span { width: 22px; height: 2px; background: var(--rule-strong); display: block; }
+.tv-pager-dots--tap button[aria-current="true"] span { background: var(--ink); }
+.tv-slide { min-height: 300px; display: flex; flex-direction: column; gap: var(--space-4); touch-action: pan-y; outline: none; }
 
 /* — Touch responsiveness — no tap delay, visible press on every control — */
 .tv-app button, .tv-app input, .tv-app summary, .tv-app a { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -553,7 +559,7 @@
    Auth — oauth rows, divider, form fields
    ============================================================ */
 .tv-oauth__mark {
-  width: 20px; text-align: center;
+  width: 20px; display: inline-flex; align-items: center; justify-content: center;
   font-family: var(--serif); font-size: 15px; color: var(--ink-soft);
 }
 .tv-divider {
@@ -686,6 +692,7 @@ body .tv-app [role="dialog"] {
 .tv-landing__steps li .tv-mono { font-size: 11px; color: var(--ink-mute); letter-spacing: 0.04em; }
 .tv-landing__steps li:first-child .tv-serif::before { content: "→ "; color: var(--accent); }
 .tv-landing__demo-note { margin: 0; }
+.tv-landing__examples { margin: 4px 0 0; color: var(--ink-soft); }
 .tv-landing__how { list-style: none; margin: 0; padding: 0; }
 .tv-landing__how li { display: grid; grid-template-columns: 32px 1fr; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--rule); }
 .tv-landing__how p { margin: 4px 0 0; line-height: 1.5; }
@@ -727,3 +734,38 @@ body .tv-app .tv-landing__links a { padding: 10px 0; min-width: 0; min-height: 0
 /* — Today → space and body check — */
 .tv-now-reset { display: flex; flex-direction: column; gap: var(--space-2); }
 .tv-now-reset__pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+
+/* Tour: a card above the nav, never blocking the page. */
+.tv-tour { position: fixed; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 60; max-width: 520px; margin: 0 auto;
+  background: var(--paper); border: 1px solid var(--rule-strong); padding: 14px 16px; box-shadow: 0 6px 24px rgba(0,0,0,0.12); display: flex; flex-direction: column; gap: 6px; }
+.tv-tour__title { font-family: var(--serif); font-size: 20px; color: var(--ink); margin: 0; }
+.tv-tour__actions { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.tv-tour__next { width: auto; min-width: 120px; }
+.tv-tour-spot { outline: 2px solid var(--accent); outline-offset: 4px; }
+@media (min-width: 900px) { .tv-tour { bottom: 24px; left: auto; right: 24px; } }
+
+/* Public pages: one footer, links everywhere */
+.tv-public-foot { margin-top: var(--space-6, 40px); padding-top: var(--space-4, 20px); border-top: 1px solid var(--rule, rgba(0,0,0,.12)); display: flex; flex-direction: column; gap: 12px; font-family: var(--ui, inherit); font-size: 13px; color: var(--ink-soft); }
+.tv-public-foot a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.tv-public-foot__badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.tv-public-foot__badges > * { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; border: 1px solid var(--rule, rgba(0,0,0,.18)); padding: 3px 7px; text-decoration: none !important; }
+.tv-public-foot__links { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.tv-public-foot__help, .tv-public-foot__maker { margin: 0; line-height: 1.5; }
+.tv-compare { border-top: 1px solid var(--rule, rgba(0,0,0,.12)); padding-top: var(--space-3, 14px); }
+.tv-compare__title { font-size: 21px; margin: 0 0 4px; }
+.tv-compare__eg { margin: 0 0 10px; color: var(--ink-soft); }
+.tv-compare__dl { display: grid; grid-template-columns: 96px 1fr; gap: 6px 12px; margin: 0; }
+.tv-compare__dl dt { font-family: var(--mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); padding-top: 3px; }
+.tv-compare__dl dd { margin: 0; font-size: 15px; line-height: 1.5; }
+.tv-article { display: flex; flex-direction: column; gap: var(--space-3, 14px); }
+.tv-article__h { font-size: 21px; margin: var(--space-3, 14px) 0 0; }
+.tv-article .tv-prose { margin: 0; }
+.tv-article__list { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+body .tv-app .tv-public-foot__badges > * { min-height: 0; min-width: 0; }
+body .tv-app .tv-public-foot__links { gap: 0 16px; }
+body .tv-app .tv-public-foot__links a { min-width: 0; display: inline-flex; align-items: center; }
+/* mobile.css pads every link for tap size; links inside text stay inline. */
+body .tv-app .tv-prose a, body .tv-app .tv-ui-s a, body .tv-app .tv-inline-link,
+body .tv-app .tv-public-foot a, body .tv-app .tv-foot-note a { padding: 0; min-height: 0; min-width: 0; }
+body .tv-app .tv-public-foot__links a { padding: 10px 0; }
+body .tv-app .tv-public-foot__badges > a { padding: 3px 7px; }

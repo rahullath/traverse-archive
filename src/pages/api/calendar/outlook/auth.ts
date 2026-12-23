@@ -18,6 +18,13 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       });
     }
 
+    if (!outlookCalendar.configured) {
+      return new Response(
+        JSON.stringify({ error: "NotConfigured", message: "This calendar connection isn't set up yet. A subscribe link works meanwhile." }),
+        { status: 503, headers: { "Content-Type": "application/json" } },
+      );
+    }
+
     const { sourceId } = await request.json();
 
     if (!sourceId) {
@@ -31,7 +38,7 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       JSON.stringify({ userId: user.id, sourceId }),
     );
 
-    const authUrl = outlookCalendar.getAuthUrl(state);
+    const authUrl = outlookCalendar.getAuthUrl(state, new URL(request.url).origin);
 
     return new Response(JSON.stringify({ authUrl }), {
       status: 200,
@@ -42,7 +49,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     return new Response(
       JSON.stringify({
         error: "Failed to generate authorization URL",
-        details: error instanceof Error ? error.message : "Unknown error",
       }),
       { status: 500, headers: { "Content-Type": "application/json" } },
     );

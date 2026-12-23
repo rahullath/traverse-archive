@@ -1,7 +1,7 @@
 ﻿{
-  "name": "traverse — a convivial tool for the day",
+  "name": "traverse: what now?",
   "short_name": "traverse",
-  "description": "A convivial, stateless tool for neurodivergent executive dysfunction. Paper-and-ink runtime. No streaks, no analytics, no retention loops.",
+  "description": "For days when starting, sequencing and switching are the hard part. One answer to what now, around what your day hangs on. Free, no streaks, no tracking.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

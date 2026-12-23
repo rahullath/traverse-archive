@@ -16,6 +16,6 @@ const density = prefs.density === 'roomy' ? 'roomy' as const : 'standard' as con
 const motion = prefs.motion !== 'off';
 ---
 
-<Layout title="traverse — travel profiles">
+<Layout title="traverse: travel profiles">
   <TravelPageContent client:load theme={theme} density={density} motion={motion} />
 </Layout>

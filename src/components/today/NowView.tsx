@@ -4,6 +4,7 @@
 // Built on the tv/ primitives and classes — no new visual language.
 
 import React, { useMemo, useState } from 'react';
+import type { Dose } from '@/lib/meds';
 import type { Intention, LateView, NowResult, ResetAnswer, StepView, StoredIntention, Suggestion } from '@/lib/now';
 import { fmtDuration, UNSTICK_STEPS, inputFromTimeBlocks, fmtHours, type Tonight, type WakeTarget } from '@/lib/now';
 import type { TimeBlock } from '@/types/daily-plan';
@@ -34,6 +35,39 @@ function StepRow({ step, onDone, onSkip, onSmall }: { step: StepView; onDone: ()
         <button className="tv-close" onClick={onSkip}>skip</button>
       </div>
     </article>
+  );
+}
+
+// ─── Meds ─────────────────────────────────────────────────────────────────────
+//
+// A dose around its time, in the user's own words. "Taken" rests on the device
+// for the day; nothing is counted.
+
+/** One line about weather that changes how you leave. Nothing when it's fine. */
+export function WeatherNote({ text }: { text: string | null }) {
+  if (!text) return null;
+  return (
+    <section className="tv-card" aria-label="weather">
+      <div className="tv-label">weather</div>
+      <p className="tv-prose" style={{ margin: '4px 0 0' }}>{text}</p>
+    </section>
+  );
+}
+
+export function MedsNote({ doses, onTaken }: { doses: Dose[]; onTaken: (id: string) => void }) {
+  if (!doses.length) return null;
+  return (
+    <section className="tv-card" aria-label="meds">
+      <div className="tv-label">meds</div>
+      {doses.map(d => (
+        <div key={d.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 4 }}>
+          <p className="tv-prose" style={{ margin: 0 }}>Your meds, {d.label}.</p>
+          <button className="tv-btn tv-btn--quiet" style={{ flex: '0 0 auto' }} onClick={() => onTaken(d.id)}>
+            <span>Taken</span><span className="tv-btn__hint">✓</span>
+          </button>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -206,12 +240,12 @@ export function NowCard({
       prose = (
         <>
           Start the chain by <strong>{t(anchor.startBy)}</strong>
-          {travel ? <> to leave by <strong>{t(anchor.leaveBy)}</strong></> : null}. Or start now — it doesn’t have to wait.
+          {travel ? <> to leave by <strong>{t(anchor.leaveBy)}</strong></> : null}. Or start now. It doesn’t have to wait.
         </>
       );
     } else if (slack >= 0) {
       display = travel ? <>Leave by {t(anchor.leaveBy)}.</> : <>Start by {t(anchor.startBy)}.</>;
-      prose = <>Start the chain by <strong>{t(anchor.startBy)}</strong> — {slack === 0 ? 'that’s now' : `${slack} min from now`}.</>;
+      prose = <>Start the chain by <strong>{t(anchor.startBy)}</strong>, {slack === 0 ? 'that’s now' : `${slack} min from now`}.</>;
     } else {
       display = travel ? <>Leave by {t(anchor.leaveBy)}.</> : <>{anchor.title} at {t(anchor.start)}.</>;
       prose = <>A few minutes behind, still fine until <strong>{t(anchor.latestLeave)}</strong>.</>;
@@ -644,7 +678,7 @@ export function Unstick({
           <span>Done</span><span className="tv-btn__hint">next</span>
         </button>
         <button className="tv-btn tv-btn--ghost" onClick={onSkipAll}>
-          <span>I’m already up — just give me one thing</span><span className="tv-btn__hint">→</span>
+          <span>I’m already up, just give me one thing</span><span className="tv-btn__hint">→</span>
         </button>
       </div>
       <HelpQuiet />
@@ -798,12 +832,14 @@ export function IntentionsEditor({
 // what that time gives you; after it, what's still possible. Never late,
 // never missed.
 
-export function TonightCard({ night, target, timeFormat, rhythmSet = true }: {
+export function TonightCard({ night, target, timeFormat, rhythmSet = true, meds = [] }: {
   night: Tonight;
   target: WakeTarget;
   timeFormat: TimeFormat;
   /** False until the user has set their rhythm: offer it, once, quietly. */
   rhythmSet?: boolean;
+  /** Evening doses still to come tonight. */
+  meds?: Dose[];
 }) {
   const t = (d: Date) => formatTime(d, timeFormat);
   const wake = <strong>{t(target.at)}</strong>;
@@ -842,6 +878,11 @@ export function TonightCard({ night, target, timeFormat, rhythmSet = true }: {
       <div className="tv-label">tonight</div>
       <p className="tv-prose" style={{ margin: 0 }}>{lead} {line}</p>
       {small && <p className="tv-ui-s" style={{ margin: '6px 0 0' }}>{small}</p>}
+      {meds.length > 0 && (
+        <p className="tv-ui-s" style={{ margin: '6px 0 0' }}>
+          Later: meds {meds.map(d => d.label).join(' and ')}.
+        </p>
+      )}
       {!rhythmSet && (
         <p className="tv-ui-s" style={{ margin: '6px 0 0' }}>
           <a className="tv-inline-link" href="/settings#rhythm">Set your usual wake time and how much sleep you need</a>

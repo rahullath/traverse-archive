@@ -262,6 +262,7 @@ export function whatNow(input: NowInput): NowResult {
           state,
           stuck: input.stuck,
           daylightEnd: input.daylightEnd,
+          badOut: input.badOut,
           timeOfDay: timeOfDay(now),
           reset: input.reset,
           basicsDone: input.basicsDone,

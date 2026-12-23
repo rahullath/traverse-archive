@@ -10,8 +10,7 @@ export const DEFAULT_GATE_CONDITIONS: GateCondition[] = [
   { id: "keys", name: "Keys present", satisfied: false },
   { id: "phone", name: "Phone charged >= 20%", satisfied: false },
   { id: "water", name: "Water bottle filled", satisfied: false },
-  { id: "meds", name: "Meds taken", satisfied: false },
-  { id: "cat-fed", name: "Cat fed", satisfied: false },
+  { id: "meds", name: "Meds with you, if you need them out", satisfied: false },
   { id: "bag-packed", name: "Bag packed", satisfied: false },
   { id: "eyeglasses", name: "Eyeglasses", satisfied: false },
 ];

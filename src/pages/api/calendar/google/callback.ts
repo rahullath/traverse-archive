@@ -17,7 +17,7 @@ export const GET: APIRoute = async ({ url, redirect, cookies }) => {
     const code = url.searchParams.get("code");
     if (!code) return back("error=missing_code");
 
-    const tokens = await googleCalendar.exchangeCodeForTokens(code);
+    const tokens = await googleCalendar.exchangeCodeForTokens(code, url.origin);
     return back(
       await finishCalendarConnection(cookies, "google", url.searchParams.get("state"), tokens),
     );

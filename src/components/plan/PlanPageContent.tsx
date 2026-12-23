@@ -253,10 +253,10 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
   };
 
   const addCustom = () => {
-    if (!customTitle.trim()) { setAnchorError('Give it a name first — anything works.'); return; }
+    if (!customTitle.trim()) { setAnchorError('Give it a name first. Anything works.'); return; }
     const start = dayAt(day, customTime);
     if (start.getTime() <= Date.now()) {
-      setAnchorError("That time has already passed today — pick a later time, or plan tomorrow.");
+      setAnchorError("That time has passed today. Pick a later time, or plan tomorrow.");
       return;
     }
     setAnchorError(null);
@@ -403,7 +403,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
       className={`tv-btn${online ? ' tv-btn--primary' : ''}`}
       onClick={() => chooseTravel({ label: 'No travel', totalMinutes: 0, maxLateMinutes: 0, departureSlots: [], sameLocation: true })}
     >
-      <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>At home or online — no travel</span>
+      <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>At home or online, no travel</span>
       <span className="tv-btn__hint">{online ? 'looks like a call' : 'no trip'}</span>
     </button>
   );
@@ -416,10 +416,16 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
       </header>
 
       {step === 0 && (
+        // Your chain comes first: for someone new it opens on suggestions to
+        // tap; once built it's one collapsed line.
+        <ChainEditor />
+      )}
+
+      {step === 0 && (
         <PlanStep
           label="anchors · what's fixed"
           title={day === 'today' ? 'What is fixed for the rest of today?' : 'What is fixed tomorrow?'}
-          caption="A class, a shift, a friend coming over, the cat's dinner. Things that happen whether you act or not. Add as many as the day has."
+          caption="A class, a shift, an appointment, a friend coming over. Things that happen whether you act or not. Add as many as the day has."
         >
           {daySwitch}
 
@@ -451,7 +457,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
             <div className="tv-label">{anchors.length ? 'add another' : 'type one'}</div>
             <input
               className="tv-ui"
-              placeholder="What — e.g. Linguistics lecture"
+              placeholder="What, e.g. Linguistics lecture"
               aria-label="anchor name"
               value={customTitle}
               onChange={e => setCustomTitle(e.target.value)}
@@ -481,7 +487,6 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
             <span>Nothing fixed {dayLabel}</span>
             <span className="tv-btn__hint">go to anchor-less</span>
           </button>
-          <ChainEditor />
         </PlanStep>
       )}
 
@@ -514,7 +519,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
           {profiles.map(p => (
             <button key={p.id} className="tv-btn" onClick={() => chooseTravel({ label: p.label, totalMinutes: p.travel_minutes, maxLateMinutes: p.strict_by_default ? 0 : 5, departureSlots: p.departure_slots, sameLocation: false })}>
               <span style={{ fontFamily: 'var(--serif)', fontSize: 16 }}>{p.label}</span>
-              <span className="tv-btn__hint">{p.travel_minutes} min{p.strict_by_default ? ' · strict' : ''}</span>
+              <span className="tv-btn__hint">{p.travel_minutes} min</span>
             </button>
           ))}
           {!looksOnline(travelFor.title) && noTravelButton(false)}
@@ -528,7 +533,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
               <div className="tv-label">new profile</div>
               <input
                 className="tv-ui"
-                placeholder="Label — e.g. Home → Library"
+                placeholder="Label, e.g. Home → Library"
                 value={draftLabel}
                 onChange={e => setDraftLabel(e.target.value)}
                 style={{ ...fieldStyle, padding: '10px 12px', fontFamily: 'var(--serif)', fontSize: 15, width: '100%', boxSizing: 'border-box', marginBottom: 8 }}
@@ -752,12 +757,12 @@ export function PlanResult({ anchors, day, wake, sleep, onWake, onSleep, onChang
       <div className="tv-actions">
         {day === 'today'
           ? <Button variant="primary" hint="→ live" onClick={onOpen}>Open this in Today</Button>
-          : <Button variant="primary" hint="ready" onClick={onOpen}>Done — it'll be on Today tomorrow</Button>}
+          : <Button variant="primary" hint="ready" onClick={onOpen}>Done. It'll be on Today tomorrow</Button>}
         <Button hint="back" onClick={onBack}>Change something</Button>
       </div>
 
       <p className="tv-foot-note">
-        Screenshot this. The app does not need to remember it for you — and won't, unless you sign in.
+        Screenshot this. The app does not need to remember it for you, and won't unless you sign in.
       </p>
     </div>
   );
@@ -812,7 +817,7 @@ function EmptySuggest({ onPickAnchor, onGentleStart }: { onPickAnchor: (a: SoftA
         Nothing is fixed today. <em>What's the next thing that happens whether you act or not?</em>
       </h1>
       <p className="tv-prose">
-        Time-blind brains are weaker at clock-time and stronger at events. Pick one — you can adjust the time on the next screen, and the chain is built backward from it.
+        Time-blind brains are weaker at clock-time and stronger at events. Pick one. You can adjust the time on the next screen, and the chain is built backward from it.
       </p>
       <div className="tv-actions">
         {ZEITGEBERS.map(z => (
@@ -822,11 +827,11 @@ function EmptySuggest({ onPickAnchor, onGentleStart }: { onPickAnchor: (a: SoftA
           </button>
         ))}
         <button className="tv-btn tv-btn--quiet" onClick={() => onPickAnchor(null)}>
-          <span>Something else — I'll type it</span>
+          <span>Something else, I'll type it</span>
           <span className="tv-btn__hint">custom</span>
         </button>
         <button className="tv-btn tv-btn--quiet" onClick={onGentleStart}>
-          <span>No anchor at all — just a gentle start</span>
+          <span>No anchor at all, just a gentle start</span>
           <span className="tv-btn__hint">home chain</span>
         </button>
       </div>
@@ -869,7 +874,7 @@ function EmptyChoice({ onSuggest, onRest }: { onSuggest: () => void; onRest: () 
       <Card style={{ marginTop: 4 }}>
         <div className="tv-label">option · one</div>
         <p className="tv-serif" style={{ fontSize: 20, margin: 0, lineHeight: 1.25 }}>
-          Find a soft anchor — a meal, the sunset, a friend — and build a small chain backward from it.
+          Find a soft anchor (a meal, the sunset, a friend) and build a small chain backward from it.
         </p>
         <Button variant="primary" onClick={onSuggest}>Find an anchor</Button>
       </Card>

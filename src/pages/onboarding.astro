@@ -11,22 +11,8 @@ const preferences = await serverAuth.getUserPreferences(user.id);
 const prefs = (preferences ?? {}) as Record<string, unknown>;
 
 const onboardingCompletedAt = typeof prefs.onboarding_completed_at === 'string' ? prefs.onboarding_completed_at : null;
-const presets = (prefs.onboarding_presets ?? {}) as Record<string, unknown>;
-const hasPhase2 = !!presets.phase_2;
-const phase2EligibleAt = typeof prefs.phase2_eligible_at === 'string' ? prefs.phase2_eligible_at : null;
-
-let initialPhase: 1 | 2 = 1;
-let showIntro = true;
-
-if (!onboardingCompletedAt) {
-  initialPhase = 1;
-  showIntro = true;
-} else if (phase2EligibleAt && !hasPhase2) {
-  initialPhase = 2;
-  showIntro = false;
-} else {
-  return Astro.redirect('/today');
-}
+// Done once: after that, this page is Today.
+if (onboardingCompletedAt) return Astro.redirect('/today');
 
 const rawTheme = prefs.theme as string | undefined;
 const theme = (rawTheme === 'dark' || rawTheme === 'midnight' || rawTheme === 'lamp')
@@ -36,6 +22,6 @@ const density = prefs.density === 'roomy' ? 'roomy' as const : 'standard' as con
 const motion = prefs.motion !== 'off';
 ---
 
-<Layout title="traverse — onboarding">
-  <OnboardingPageContent client:load initialPhase={initialPhase} showIntro={showIntro} theme={theme} density={density} motion={motion} />
+<Layout title="traverse: getting started">
+  <OnboardingPageContent client:load theme={theme} density={density} motion={motion} />
 </Layout>
