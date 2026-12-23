@@ -18,7 +18,7 @@ const voice = (['plain', 'clinical', 'warm'] as const).includes(prefs.voice as a
 
 // Map old dark themes to lamp; everything else becomes daylight (the default)
 const rawTheme = prefs.theme as string | undefined;
-const theme = (rawTheme === 'dark' || rawTheme === 'midnight' || rawTheme === 'lamp')
+const theme = rawTheme === 'lamp'
   ? 'lamp' as const
   : 'daylight' as const;
 

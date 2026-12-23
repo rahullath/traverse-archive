@@ -15,7 +15,7 @@ const onboardingCompletedAt = typeof prefs.onboarding_completed_at === 'string' 
 if (onboardingCompletedAt) return Astro.redirect('/today');
 
 const rawTheme = prefs.theme as string | undefined;
-const theme = (rawTheme === 'dark' || rawTheme === 'midnight' || rawTheme === 'lamp')
+const theme = rawTheme === 'lamp'
   ? 'lamp' as const
   : 'daylight' as const;
 const density = prefs.density === 'roomy' ? 'roomy' as const : 'standard' as const;

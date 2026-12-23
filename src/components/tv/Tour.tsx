@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { RouteKey } from './nav';
 
-// A short walk round the tabs, shown once. It sits above the nav and never
-// blocks the page: "Skip the tour" ends it in one tap, and Settings can show
-// it again. Kept on the device only.
+// A short walk round the tabs, shown once. The page dims behind one card so
+// it reads as a single moment, with the tab being explained lit up. "Skip the
+// tour", the backdrop or Escape end it in one tap, and Settings can show it
+// again. Kept on the device only. Rendered at the top of <body> so nothing
+// on the page can paint over it.
 
 export const TOUR_KEY = 'traverse.tour';
 
@@ -21,7 +24,7 @@ export function resetTour() {
   try { localStorage.removeItem(TOUR_KEY); } catch { /* blocked: fine */ }
 }
 
-export function Tour() {
+export function Tour({ theme }: { theme?: string }) {
   const [step, setStep] = useState<number | null>(null);
 
   // Decide after mount: the server never knows, so nothing flashes.
@@ -45,17 +48,22 @@ export function Tour() {
     setStep(null);
   };
 
-  return (
-    <aside className="tv-tour" role="dialog" aria-modal="false" aria-label="a quick tour">
-      <div className="tv-label">tour · {step + 1} of {STEPS.length}</div>
-      <p className="tv-tour__title">{s.title}</p>
-      <p className="tv-ui" style={{ margin: 0 }}>{s.text}</p>
-      <div className="tv-tour__actions">
-        <button className="tv-close" onClick={end}>Skip the tour</button>
-        <button className="tv-btn tv-btn--primary tv-tour__next" onClick={() => (last ? end() : setStep(step + 1))}>
-          <span>{last ? 'Got it' : 'Next'}</span>
-        </button>
-      </div>
-    </aside>
+  return createPortal(
+    <div className="tv-tour-layer" data-theme={theme}
+      onKeyDown={e => { if (e.key === 'Escape') end(); }}>
+      <div className="tv-tour-scrim" onClick={end} aria-hidden="true" />
+      <aside className="tv-tour" role="dialog" aria-modal="true" aria-label="a quick tour">
+        <div className="tv-label">tour · {step + 1} of {STEPS.length}</div>
+        <p className="tv-tour__title">{s.title}</p>
+        <p className="tv-tour__text">{s.text}</p>
+        <div className="tv-tour__actions">
+          <button className="tv-tour__skip" onClick={end}>Skip the tour</button>
+          <button className="tv-tour__next" autoFocus onClick={() => (last ? end() : setStep(step + 1))}>
+            {last ? 'Got it' : 'Next'}
+          </button>
+        </div>
+      </aside>
+    </div>,
+    document.body,
   );
 }

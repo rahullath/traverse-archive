@@ -15,7 +15,7 @@ if (user) {
   const preferences = await serverAuth.getUserPreferences(user.id);
   const prefs = (preferences ?? {}) as Record<string, unknown>;
   const rawTheme = prefs.theme as string | undefined;
-  theme = (rawTheme === 'dark' || rawTheme === 'midnight' || rawTheme === 'lamp') ? 'lamp' : 'daylight';
+  theme = rawTheme === 'lamp' ? 'lamp' : 'daylight';
   density = prefs.density === 'roomy' ? 'roomy' : 'standard';
   motion = prefs.motion !== 'off';
 }

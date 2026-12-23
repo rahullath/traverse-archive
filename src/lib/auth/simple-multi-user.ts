@@ -3,7 +3,8 @@ import type { User } from "@supabase/supabase-js";
 
 function getDefaultUserPreferences() {
   return {
-    theme: "dark",
+    // Lamp (dark) is only ever a choice in Settings, stored as "lamp".
+    theme: "light",
     accent_color: "#8b5cf6",
     enabled_modules: ["daily-plan", "calendar"],
     module_order: ["daily-plan", "calendar"],
