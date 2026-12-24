@@ -4,7 +4,7 @@ This file provides guidance to LLMs when working with code in this repository.
 
 ## Project Overview
 
-MeshOS is an executive-function support app built for people who struggle with task initiation, sequencing, and transitions. It is not a productivity app — the goal is daily stability, not output-maxing. The core product centers on chain-first daily planning around real anchors and constraints.
+traverse is an executive-function support app built for people who struggle with task initiation, sequencing, and transitions. It is not a productivity app — the goal is daily stability, not output-maxing. The core product centers on chain-first daily planning around real anchors and constraints.
 
 **Stack:** Astro (SSR, Vercel adapter) + React + TypeScript + Tailwind CSS, backed by Supabase (PostgreSQL + RLS). Deployed on Vercel.
 
@@ -97,6 +97,18 @@ Never hard-code a domain. Use `siteOrigin()` / `siteUrl()` from `src/lib/site.ts
 
 `/feedback` (public, no account) posts to `/api/feedback`, which validates with `src/lib/feedback.ts`, drops bot submissions (hidden field), rate-limits per IP, and inserts into `feedback`. That table is insert-only from the app (RLS: no select policy); read it in the Supabase dashboard. If `FEEDBACK_WEBHOOK_URL` (Discord or Slack) is set, each message is also posted there. `/share` offers the share sheet, copy, WhatsApp, text, email and a QR code for the plain home URL (no tracking parameters); the message is in `src/lib/share.ts`. Every page's link preview is `public/og.png` (1200×630).
 
+### Countries
+
+Help lines live in `src/lib/regions/`, one file per country (`Region`: emergency line, urgent help, optional therapy and info links, and `checked` sources). The device guesses the country from its time zone; Settings and "can't get going" let the user change it (`traverse.region`, device-only). Anywhere without a file gets Find A Helpline and "call your local emergency number", never a guessed number. The public footer reads the host's `x-vercel-ip-country` header for that page only. Adding a country: `docs/REGIONS.md`.
+
+### Abuse limits
+
+Every `/api/` route is rate limited per address in middleware (`src/lib/net/rate-limit.ts`; tighter for feedback, account, export, generate, calendar). robots.txt refuses AI training crawlers (`src/lib/crawlers.ts`) and keeps search engines; every response carries `tdm-reservation: 1` (and `public/.well-known/tdmrep.json`). Don't log personal data: no `console.log` of emails or ids.
+
+### Repository
+
+Code is AGPL-3.0 (`LICENSE`); the name and the site's writing are covered by `TRADEMARKS.md`. Commits use Conventional Commits (`feat:`, `fix:`...) because release-please writes `CHANGELOG.md` and releases from them. Never add co-author or tool trailers to commits or pull requests. CI (`.github/workflows/ci.yml`) runs tests and a build on every pull request.
+
 ### Database
 
 - Supabase PostgreSQL with RLS enabled on all user-facing tables
@@ -106,7 +118,7 @@ Never hard-code a domain. Use `siteOrigin()` / `siteUrl()` from `src/lib/site.ts
 
 ### Styling
 
-The app is styled by `src/styles/tokens.css` (paper-and-ink "tv" design system: `--paper`, `--ink`, `--ink-soft`, `--ink-mute`, `--accent`, `--rule`...; Lamp is `[data-theme="lamp"]`, chosen in Settings and stored as `"lamp"`). Use the `tv-*` classes and these variables. `<body>` is paper (lamp if chosen). The old MeshOS dark Tailwind theme (`--background`, `--surface`...) is legacy; don't build on it, and nothing should default to dark.
+The app is styled by `src/styles/tokens.css` (paper-and-ink "tv" design system: `--paper`, `--ink`, `--ink-soft`, `--ink-mute`, `--accent`, `--rule`...; Lamp is `[data-theme="lamp"]`, chosen in Settings and stored as `"lamp"`). Use the `tv-*` classes and these variables. `<body>` is paper (lamp if chosen). The old dark Tailwind theme (`--background`, `--surface`...) is legacy; don't build on it, and nothing should default to dark.
 
 ### Testing
 

@@ -794,7 +794,7 @@ body .tv-app .tv-public-foot a, body .tv-app .tv-foot-note a { padding: 0; min-h
 body .tv-app .tv-public-foot__links a { padding: 10px 0; }
 body .tv-app .tv-public-foot__badges > a { padding: 3px 7px; }
 
-/* The old MeshOS base painted <body> near-black. traverse is paper unless the
+/* The old base styles painted <body> near-black. traverse is paper unless the
    person chose Lamp, so the page behind the app, overscroll and anything
    rendered outside .tv-app (the tour) match the theme they picked. */
 html body { background: var(--paper); color: var(--ink); }

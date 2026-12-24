@@ -55,10 +55,10 @@ export async function sendTransactionalEmail(
 export async function sendWelcomeEmail(email: string): Promise<boolean> {
   return sendTransactionalEmail({
     to: email,
-    subject: "Welcome to MeshOS",
+    subject: "Welcome to traverse",
     html: `
       <div style="font-family:Arial,sans-serif;line-height:1.5">
-        <h2>Welcome to MeshOS</h2>
+        <h2>Welcome to traverse</h2>
         <p>Your account is ready.</p>
         <p>Start with your first chain and keep the day traversable.</p>
       </div>
