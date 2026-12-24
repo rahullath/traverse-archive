@@ -10,6 +10,6 @@ export interface NavRoute {
 export const ROUTES: NavRoute[] = [
   { key: 'today',    label: 'Today',    href: '/today',    desc: 'live runtime' },
   { key: 'plan',     label: 'Plan',     href: '/plan',     desc: 'build a chain' },
-  { key: 'clinical', label: 'Clinical', href: '/clinical', desc: 'NHS surface' },
+  { key: 'clinical', label: 'Clinical', href: '/clinical', desc: 'the reasoning, and real support' },
   { key: 'settings', label: 'Settings', href: '/settings', desc: 'comfort & focus' },
 ];

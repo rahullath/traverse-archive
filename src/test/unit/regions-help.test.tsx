@@ -1,9 +1,12 @@
 import React from "react";
-import { describe, it, expect } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, it, expect, beforeEach } from "vitest";
+import { render, screen, within, fireEvent } from "@testing-library/react";
+import { REGION_KEY } from "@/lib/regions";
 import { HelpCard, HelpQuiet } from "@/components/tv";
 
 describe("crisis signposting", () => {
+  beforeEach(() => localStorage.setItem(REGION_KEY, "gb"));
+
   it("Settings lists the urgent lines with working links, and Talking Therapies self-referral", () => {
     render(<HelpCard />);
     const card = within(screen.getByRole("region", { name: "if it's more than a hard day" }));
@@ -26,5 +29,20 @@ describe("crisis signposting", () => {
     expect(screen.getByText("If this is more than stuck")).toBeTruthy();
     // Still in the page for screen readers and find-in-page once opened.
     expect(details.querySelector('a[href="tel:111"]')).toBeTruthy();
+  });
+
+  it("shows the device's country, and the user can change it", () => {
+    localStorage.setItem(REGION_KEY, "in");
+    render(<HelpCard />);
+    expect(screen.getByRole("link", { name: /Call 14416/ }).getAttribute("href")).toBe("tel:14416");
+    fireEvent.change(screen.getByLabelText("which country's help to show"), { target: { value: "us" } });
+    expect(screen.getByRole("link", { name: /Call 988/ }).getAttribute("href")).toBe("tel:988");
+    expect(localStorage.getItem(REGION_KEY)).toBe("us");
+  });
+
+  it("somewhere without checked numbers points to a directory", () => {
+    localStorage.setItem(REGION_KEY, "xx");
+    render(<HelpCard />);
+    expect(screen.getByRole("link", { name: /Find one near you/ }).getAttribute("href")).toBe("https://findahelpline.com");
   });
 });

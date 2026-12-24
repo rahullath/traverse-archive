@@ -93,7 +93,7 @@ export default function ClinicalPageContent({ theme, density, motion = true, log
       </div>
 
       <p className="tv-foot-note">
-        traverse · for clinical and NHS conversation, not for purchase.
+        traverse · for a conversation with your doctor or clinician, not for purchase.
       </p>
     </Page>
   );
