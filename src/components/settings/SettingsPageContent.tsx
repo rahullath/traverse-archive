@@ -53,7 +53,7 @@ function MedsSettings({ doses, onChange }: { doses: Dose[]; onChange: (next: Dos
   };
   const field: React.CSSProperties = { border: '1px solid var(--rule-strong)', padding: '6px 8px', background: 'transparent', color: 'var(--ink)', fontFamily: 'var(--mono)', fontSize: 13 };
   return (
-    <section id="meds" aria-label="meds">
+    <section id="meds" aria-label="meds" data-tour-target="meds">
       <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>meds</div>
       <p className="tv-ui-s" style={{ margin: '0 0 8px' }}>
         If you take any, add when. Today mentions each one around its time, in your words. Only you see it, and
@@ -200,7 +200,7 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
           } />
       </section>
 
-      <section id="rhythm" aria-label="your rhythm">
+      <section id="rhythm" aria-label="your rhythm" data-tour-target="rhythm">
         <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>your rhythm</div>
         <p className="tv-ui-s" style={{ margin: '0 0 8px' }}>
           Most adults do best on 7 or more hours, and waking at about the same time each day helps as much as the hours
@@ -266,7 +266,7 @@ export default function SettingsPageContent({ email, theme: initTheme, motion: i
         </Button>
       </div>
 
-      <section aria-label="feedback and sharing">
+      <section aria-label="feedback and sharing" data-tour-target="tell-us">
         <div className="tv-label" style={{ paddingTop: 16, paddingBottom: 4 }}>tell us · pass it on</div>
         <Setting name="Send feedback" hint="Something broke, an idea, or kind words. Goes straight to the person who makes traverse."
           control={<Button variant="quiet" className="tv-inline-btn" onClick={() => { window.location.href = '/feedback?from=/settings'; }}>Write</Button>} />

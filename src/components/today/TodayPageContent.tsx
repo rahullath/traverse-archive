@@ -721,7 +721,7 @@ function TodayPageContent({ voice, theme, density, motion = true, timeFormat = '
               <button className="tv-close" onClick={() => setStuckStep(null)}>back to today</button>
             </div>
           ) : canGetStuck && (
-            <div className="tv-actions">
+            <div className="tv-actions" data-tour-target="unstick">
               <Button variant="quiet" hint="one tap" onClick={onStuck}>
                 Can’t get going?
               </Button>

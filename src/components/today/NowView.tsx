@@ -264,7 +264,7 @@ export function NowCard({
   if (upAt && !result.beforeWake) label = `${label} · up since ${t(upAt)}`;
 
   return (
-    <section className="tv-now" aria-label="what now">
+    <section className="tv-now" aria-label="what now" data-tour-target="now">
       <div className="tv-label">{label}</div>
       <h1 className="tv-display">{display}</h1>
       <p className="tv-prose" style={{ margin: 0 }}>{prose}</p>

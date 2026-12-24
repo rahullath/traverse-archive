@@ -79,7 +79,7 @@ The core of Today. Today asks `/api/daily-plan/mirror?date=` with the user's loc
 
 ### First run
 
-Onboarding (`OnboardingPageContent`) is three swipeable slides, then three questions that each change something: usual wake time and sleep needed (saved as `preferences.rhythm`) and meds times (`preferences.meds`). Then Plan, where the chain builder opens on suggestions at the top for anyone without a chain. A tour of the tabs (`components/tv/Tour.tsx`) shows once on any tab page, skips in one tap, is kept on the device, and Settings can show it again. Don't add questions whose answers nothing reads.
+Onboarding (`OnboardingPageContent`) is three swipeable slides, then three questions that each change something: usual wake time and sleep needed (saved as `preferences.rhythm`) and meds times (`preferences.meds`). Then Plan, where the chain builder opens on suggestions at the top for anyone without a chain. The guided tour (`components/tv/Tour.tsx`, `TOUR_STEPS`) starts on the first visit to Today and walks Today, Plan and Settings, lighting up real elements marked `data-tour-target` (a missing one gives a centred card; a folded one is opened). It explains anchors, the chain, the keystone and small versions, moves between pages (`?tour=N`), resumes from the device (`traverse.tour`), skips in one tap, and Settings can start it again. Plan also answers "What's an anchor?" and "What's a keystone?" inline. Don't add questions whose answers nothing reads.
 
 ### No habits, no tracking
 
