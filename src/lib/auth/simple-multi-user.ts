@@ -76,12 +76,10 @@ export class ServerAuth {
       } = await this.supabase.auth.getUser();
 
       if (error) {
-        console.log("🚫 Server auth error:", error.message);
         return null;
       }
 
       if (!user) {
-        console.log("🚫 No user found on server");
         return null;
       }
 
@@ -139,7 +137,6 @@ export class ServerAuth {
   async createDefaultPreferences(userId: string, userEmail?: string) {
     this.forgetPreferences(userId);
     try {
-      console.log("🔧 Creating default preferences for new user:", userId);
 
       const defaultPrefs = {
         user_id: userId,
@@ -157,47 +154,11 @@ export class ServerAuth {
         return null;
       }
 
-      console.log("✅ Default preferences created for user:", userId);
-
-      // Also check if user should be activated from waitlist
-      if (userEmail) {
-        await this.activateFromWaitlist(userEmail);
-      }
 
       return normalizePreferenceRecord(data);
     } catch (error) {
       console.error("❌ Error creating default preferences:", error);
       return null;
-    }
-  }
-
-  async activateFromWaitlist(email: string) {
-    try {
-      const { data: waitlistEntry } = await this.supabase
-        .from("waitlist")
-        .select("*")
-        .eq("email", email.toLowerCase())
-        .single();
-
-      if (waitlistEntry && !waitlistEntry.activated) {
-        const { error } = await this.supabase
-          .from("waitlist")
-          .update({
-            activated: true,
-            activation_date: new Date().toISOString(),
-          })
-          .eq("id", waitlistEntry.id);
-
-        if (!error) {
-          console.log("✅ User activated from waitlist:", email);
-        }
-      }
-    } catch (error) {
-      // Non-critical error, just log it
-      console.log(
-        "ℹ️ Could not activate from waitlist (user may not be on waitlist):",
-        email,
-      );
     }
   }
 
@@ -248,10 +209,6 @@ export class ServerAuth {
         },
       });
 
-      console.log(
-        "New user initialized with simulated wallet:",
-        simulatedWalletAddress,
-      );
     } catch (error) {
       console.error("Error initializing new user:", error);
     }

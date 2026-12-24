@@ -259,7 +259,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } = authClient.auth.onAuthStateChange(async (event, session) => {
       if (!mounted) return;
 
-      console.log(`🔄 Auth context received event: ${event}`);
 
       switch (event) {
         case "SIGNED_IN":

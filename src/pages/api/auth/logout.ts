@@ -29,7 +29,6 @@ export const POST: APIRoute = async ({ cookies, redirect, request }) => {
       cookies.delete(cookieName, { path: "/" });
     }
 
-    console.log("🚪 User logged out and cookies cleared");
 
     if (wantsPage) return redirect("/login", 303);
 

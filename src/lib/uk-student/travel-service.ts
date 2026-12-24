@@ -528,9 +528,6 @@ export class TravelService {
     const cost = actualCost || route.cost;
 
     // In a real implementation, this would save to the database
-    console.log(
-      `Tracking travel expense: £${cost / 100} for ${route.method} from ${route.from.name} to ${route.to.name}`,
-    );
   }
 
   /**

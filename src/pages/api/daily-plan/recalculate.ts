@@ -101,10 +101,6 @@ export const POST: APIRoute = async ({ cookies }) => {
     // Store completed blocks from old plan (Requirement 23.4)
     let completedBlocks: TimeBlock[] = [];
     if (existingPlan) {
-      console.log(
-        "[Recalculate] Fetching completed blocks from existing plan:",
-        existingPlan.id,
-      );
       const oldBlocks = await getTimeBlocksByPlan(
         serverAuth.supabase,
         existingPlan.id,
@@ -112,13 +108,7 @@ export const POST: APIRoute = async ({ cookies }) => {
       completedBlocks = oldBlocks.filter(
         (block) => block.status === "completed" || block.status === "skipped",
       );
-      console.log(
-        "[Recalculate] Found",
-        completedBlocks.length,
-        "completed blocks to preserve",
-      );
 
-      console.log("[Recalculate] Deleting existing plan:", existingPlan.id);
       await deleteExitTimesByPlan(serverAuth.supabase, existingPlan.id);
       await deleteTimeBlocksByPlan(serverAuth.supabase, existingPlan.id);
       await deleteDailyPlan(serverAuth.supabase, existingPlan.id);

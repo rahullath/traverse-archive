@@ -195,14 +195,6 @@ export class AnchorService {
 
     // Debug logging for anchor classification
     // Requirements: 18.5
-    console.log("[Anchor Service] Classified anchor:", {
-      eventId: event.id,
-      title: event.title,
-      type,
-      location: event.location || "none",
-      start: new Date(event.start_time).toLocaleString(),
-      end: new Date(event.end_time).toLocaleString(),
-    });
 
     return type;
   }

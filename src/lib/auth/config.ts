@@ -123,10 +123,8 @@ if (typeof window !== "undefined") {
     if (error) {
       console.warn("Session initialization error:", error.message);
     } else if (session) {
-      console.log("✅ Found existing session for:", session.user.email);
       // The auth state sync will handle the server sync automatically
     } else {
-      console.log("🔄 No existing session found");
     }
   });
 }

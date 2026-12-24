@@ -48,7 +48,6 @@ if (error) {
 
   <script>
     // Client-side OAuth callback handling with server session synchronization
-    console.log('🔄 OAuth callback received, processing with PKCE + server sync...');
     
     // Fetch Supabase config from server
     fetch('/api/auth/config')
@@ -87,7 +86,6 @@ if (error) {
     
     async function handleAuthCallback(supabase) {
       try {
-        console.log('🔍 Processing OAuth callback with PKCE...');
         updateStatus('Processing authentication...', 'Verifying OAuth code...');
         const urlParams = new URLSearchParams(window.location.search);
         const authCode = urlParams.get('code');
@@ -104,11 +102,9 @@ if (error) {
         }
         
         if (data.session) {
-          console.log('✅ OAuth callback successful for user:', data.session.user.email);
           updateStatus('Authentication successful!', 'Syncing with server...');
           await syncSessionWithServer(data.session);
         } else {
-          console.log('⚠️ No session found from getSession, trying manual code exchange...');
           updateStatus('Finalizing authentication...', 'Exchanging auth code...');
 
           if (authCode) {
@@ -118,7 +114,6 @@ if (error) {
               if (exchangeError) {
                 console.error('❌ Manual exchange failed:', exchangeError);
               } else if (exchangeData?.session) {
-                console.log('✅ Manual code exchange successful:', exchangeData.session.user.email);
                 await syncSessionWithServer(exchangeData.session);
                 return;
               }
@@ -127,20 +122,16 @@ if (error) {
             }
           }
 
-          console.log('⚠️ Manual exchange did not produce a session, waiting for auth state change...');
           updateStatus('Finalizing authentication...', 'Please wait...');
           
           // Listen for auth state changes
           const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-            console.log(`🔄 Auth state change: ${event}`);
             
             if (event === 'SIGNED_IN' && session) {
-              console.log('✅ Auth state change detected, user signed in:', session.user.email);
               subscription.unsubscribe();
               updateStatus('Authentication successful!', 'Syncing with server...');
               await syncSessionWithServer(session);
             } else if (event === 'SIGNED_OUT') {
-              console.log('❌ Sign out detected during callback');
               subscription.unsubscribe();
               updateStatus('Authentication failed', 'Session was terminated');
               setTimeout(() => window.location.href = '/login?error=signed_out', 3000);
@@ -150,7 +141,6 @@ if (error) {
           // Fallback timeout
           setTimeout(() => {
             subscription.unsubscribe();
-            console.log('⚠️ Auth timeout, redirecting to login');
             updateStatus('Authentication timeout', 'Please try again');
             setTimeout(() => window.location.href = '/login?error=timeout', 3000);
           }, 10000);
@@ -164,7 +154,6 @@ if (error) {
     
     async function syncSessionWithServer(session) {
       try {
-        console.log('🔄 Syncing session with server...');
         
         // Send complete session data to server to set proper cookies
         const response = await fetch('/api/auth/session', {
@@ -185,7 +174,6 @@ if (error) {
         
         if (response.ok) {
           const result = await response.json();
-          console.log('✅ Session synced with server successfully:', result);
           updateStatus('Signed in', 'Opening today…');
           // Middleware sends anyone who hasn't finished onboarding there first.
           window.location.replace('/today');

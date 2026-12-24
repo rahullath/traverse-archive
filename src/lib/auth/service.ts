@@ -270,7 +270,6 @@ class AuthenticationService {
       });
 
       // Note: User preferences will be created during onboarding flow
-      console.log("New user initialized successfully:", userId);
     } catch (error) {
       console.error("Error initializing new user:", error);
     }

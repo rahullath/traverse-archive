@@ -4,7 +4,6 @@ import { createServerClient } from "../../../lib/supabase/server";
 
 export const POST: APIRoute = async ({ request, cookies }) => {
   try {
-    console.log("🔄 Session sync request received");
 
     const body = await request.json();
     const {
@@ -48,7 +47,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
     }
 
     if (data.session && data.user) {
-      console.log("✅ Server session established for user:", data.user.email);
       return new Response(
         JSON.stringify({
           success: true,
@@ -78,7 +76,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
 
 export const DELETE: APIRoute = async ({ cookies }) => {
   try {
-    console.log("🧹 Session clear request received");
 
     // Create server client to clear cookies properly
     const supabase = createServerClient(cookies);
@@ -97,7 +94,6 @@ export const DELETE: APIRoute = async ({ cookies }) => {
       );
     }
 
-    console.log("✅ Server session cleared successfully");
     return new Response(JSON.stringify({ success: true }), {
       status: 200,
       headers: { "Content-Type": "application/json" },

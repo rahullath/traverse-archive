@@ -129,7 +129,6 @@ export const POST: APIRoute = async ({ request, cookies }) => {
       );
     }
 
-    console.log("Marking onboarding as complete for user:", user.id);
 
     // Ensure preferences row exists (signals onboarding completion in middleware).
     const existingPrefs = await serverAuth.getUserPreferences(user.id);

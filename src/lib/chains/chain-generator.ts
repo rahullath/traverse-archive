@@ -133,13 +133,6 @@ export class ChainGenerator {
           ...(chain.metadata || {}),
           no_calendar_fallback: true,
         };
-        console.log(
-          "[Chain Generator] No anchors found. Generated fallback home chain.",
-          {
-            anchorId: fallbackAnchor.id,
-            anchorStart: fallbackAnchor.start.toLocaleString(),
-          },
-        );
         return [chain];
       } catch (error) {
         console.error(
@@ -217,25 +210,11 @@ export class ChainGenerator {
       stayOut?: boolean;
     } = { firstOfDay: true },
   ): Promise<ExecutionChain> {
-    console.log("[Chain Generator] Starting chain generation for anchor:", {
-      anchorId: anchor.id,
-      title: anchor.title,
-      type: anchor.type,
-      start: anchor.start.toLocaleString(),
-      location: anchor.location || "none",
-    });
 
     const travelPlan = day.travelPlan ?? (await this.getTravelPlan(anchor, options));
     // Minutes of travel to get there today (0 when already there).
     const travelDuration = day.alreadyThere || travelPlan.suppressTravel ? 0 : travelPlan.duration;
 
-    console.log("[Chain Generator] Travel duration calculated:", {
-      anchorId: anchor.id,
-      duration: travelDuration,
-      fallbackUsed: travelPlan.fallbackUsed,
-      suppressTravel: travelPlan.suppressTravel,
-      source: travelPlan.source,
-    });
 
     // Calculate Chain Completion Deadline
     // The first chain of the day keeps a margin before leaving; later ones
@@ -251,12 +230,6 @@ export class ChainGenerator {
         ? new Date(anchor.start.getTime() - travelDuration * 60_000)
         : new Date(travelPlan.selectedDepartureTime);
 
-    console.log("[Chain Generator] Chain Completion Deadline:", {
-      anchorId: anchor.id,
-      deadline: chainCompletionDeadline.toLocaleString(),
-      anchorStart: anchor.start.toLocaleString(),
-      bufferMinutes: CHAIN_COMPLETION_BUFFER_MINUTES,
-    });
 
     // Load chain template for anchor type (with fallback handling)
     // Requirements: Design - Error Handling - Chain Generation Failures
@@ -282,12 +255,6 @@ export class ChainGenerator {
       );
     }
 
-    console.log("[Chain Generator] Chain template loaded:", {
-      anchorId: anchor.id,
-      anchorType: anchor.type,
-      templateSteps: template.steps.length,
-      fallbackUsed: templateFallbackUsed,
-    });
 
     // Generate backward chain from deadline
     const chainSteps = this.generateBackwardChain(
@@ -297,14 +264,6 @@ export class ChainGenerator {
       travelDuration,
     );
 
-    console.log("[Chain Generator] Backward chain generated:", {
-      anchorId: anchor.id,
-      totalSteps: chainSteps.length,
-      firstStep: chainSteps[0]?.name,
-      lastStep: chainSteps[chainSteps.length - 1]?.name,
-      chainStart: chainSteps[0]?.start_time.toLocaleString(),
-      chainEnd: chainSteps[chainSteps.length - 1]?.end_time.toLocaleString(),
-    });
 
     // Generate commitment envelope
     const commitmentEnvelope = this.generateCommitmentEnvelope(
@@ -315,15 +274,6 @@ export class ChainGenerator {
       { skipThere: !!day.alreadyThere, skipBack: !!day.stayOut },
     );
 
-    console.log("[Chain Generator] Commitment envelope generated:", {
-      anchorId: anchor.id,
-      envelopeId: commitmentEnvelope.envelope_id,
-      prep: `${commitmentEnvelope.prep.start_time.toLocaleTimeString()} - ${commitmentEnvelope.prep.end_time.toLocaleTimeString()}`,
-      travelThere: `${commitmentEnvelope.travel_there.start_time.toLocaleTimeString()} - ${commitmentEnvelope.travel_there.end_time.toLocaleTimeString()}`,
-      anchor: `${commitmentEnvelope.anchor.start_time.toLocaleTimeString()} - ${commitmentEnvelope.anchor.end_time.toLocaleTimeString()}`,
-      travelBack: `${commitmentEnvelope.travel_back.start_time.toLocaleTimeString()} - ${commitmentEnvelope.travel_back.end_time.toLocaleTimeString()}`,
-      recovery: `${commitmentEnvelope.recovery.start_time.toLocaleTimeString()} - ${commitmentEnvelope.recovery.end_time.toLocaleTimeString()}`,
-    });
 
     // Create execution chain
     const chain: ExecutionChain = {
@@ -345,12 +295,6 @@ export class ChainGenerator {
         : undefined,
     };
 
-    console.log("[Chain Generator] Chain generation complete:", {
-      chainId: chain.chain_id,
-      anchorId: anchor.id,
-      status: chain.status,
-      templateFallback: templateFallbackUsed,
-    });
 
     return chain;
   }

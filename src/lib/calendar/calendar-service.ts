@@ -506,12 +506,6 @@ export class CalendarService {
       supabaseClient,
     );
 
-    console.log(`🔍 Finding available slots for user ${userId}:`, {
-      queryStart: query.start.toISOString(),
-      queryEnd: query.end.toISOString(),
-      duration: query.duration,
-      eventsInRange: events.length,
-    });
 
     const slots: TimeSlot[] = [];
     let current = new Date(query.start);
@@ -553,9 +547,6 @@ export class CalendarService {
       );
     }
 
-    console.log(
-      `🔍 Slot search results: ${slotCount} slots checked, ${availableCount} available`,
-    );
 
     return slots.filter((slot) => slot.available);
   }
@@ -792,12 +783,6 @@ export class CalendarService {
       ); // Default to 1 week from start
     }
 
-    console.log("🕒 Schedule time range:", {
-      now: now.toISOString(),
-      actualSearchStart: actualSearchStart.toISOString(),
-      searchEnd: searchEnd.toISOString(),
-      duration: estimated_duration,
-    });
 
     // Find available slots
     const availabilityQuery: AvailabilityQuery = {
@@ -817,12 +802,6 @@ export class CalendarService {
       client,
     );
 
-    console.log(`🔍 Searching for slots:`, {
-      actualSearchStart: actualSearchStart.toISOString(),
-      searchEnd: searchEnd.toISOString(),
-      duration: estimated_duration,
-      slotsFound: availableSlots.length,
-    });
 
     if (availableSlots.length === 0) {
       // Get all events in the time range to help debug
@@ -833,14 +812,6 @@ export class CalendarService {
           endDate: searchEnd,
         },
         client,
-      );
-      console.log(
-        `📅 Events in range: ${events.length}`,
-        events.map((e) => ({
-          title: e.title,
-          start: e.start_time,
-          end: e.end_time,
-        })),
       );
 
       throw new Error(
@@ -922,9 +893,6 @@ export class CalendarService {
       sources.find((s) => s.is_active);
 
     if (!defaultSource) {
-      console.log(
-        "🔧 No active calendar sources found, creating default manual calendar",
-      );
       // Create a default manual calendar source
       defaultSource = await this.createCalendarSource(
         userId,
@@ -937,7 +905,6 @@ export class CalendarService {
         },
         supabaseClient,
       );
-      console.log("✅ Created default calendar source:", defaultSource.id);
     }
 
     return defaultSource.id;

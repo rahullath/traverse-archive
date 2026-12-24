@@ -28,18 +28,13 @@ const route = defineMiddleware(
     if (classification.isStatic) {
       // Only log static asset requests in development or when debugging
       if (process.env.NODE_ENV === "development") {
-        console.log(
-          `📁 Static asset: ${pathname} (${classification.matchedPattern})`,
-        );
       }
       return next();
     }
 
     // Conditional logging based on route type
     if (classification.isPublic) {
-      console.log(`🌐 Public route: ${pathname}`);
     } else {
-      console.log(`🔒 Protected route: ${pathname}`);
     }
 
     // Always allow API routes and public routes (except root which needs special handling)
@@ -47,7 +42,6 @@ const route = defineMiddleware(
       pathname.startsWith("/api/") ||
       (classification.isPublic && pathname !== "/")
     ) {
-      console.log(`✅ Route allowed: ${pathname}`);
       return next();
     }
 
@@ -58,13 +52,9 @@ const route = defineMiddleware(
     if (pathname === "/") {
       if (!user) {
         // Unauthenticated user on landing page - allow access
-        console.log(`🏠 Unauthenticated user on landing page`);
         return next();
       } else {
         // Authenticated user on landing page - redirect to today
-        console.log(
-          `🔄 Authenticated user on landing, redirecting to today`,
-        );
         return redirect("/today");
       }
     }
@@ -72,9 +62,6 @@ const route = defineMiddleware(
     // For protected routes, check authentication
     if (classification.requiresAuth) {
       if (!user) {
-        console.log(
-          `🚫 Authentication required for ${pathname}, redirecting to login`,
-        );
         return redirect("/login");
       }
 
@@ -84,17 +71,8 @@ const route = defineMiddleware(
         const preferences = await serverAuth.getUserPreferences(user.id);
         const hasCompletedOnboarding = !!preferences;
 
-        console.log(
-          `📋 Onboarding status: ${hasCompletedOnboarding ? "complete" : "pending"}`,
-        );
-        // Force onboarding if not completed, while allowing explicit bypass routes.
-        if (
-          !hasCompletedOnboarding &&
-          pathname !== "/onboarding" &&
-          pathname !== "/skip-onboarding" &&
-          pathname !== "/bypass-onboarding"
-        ) {
-          console.log(`📝 Redirecting to onboarding from ${pathname}`);
+        // Force onboarding if not completed.
+        if (!hasCompletedOnboarding && pathname !== "/onboarding") {
           return redirect("/onboarding");
         }
 
@@ -114,7 +92,6 @@ const route = defineMiddleware(
       }
     }
 
-    console.log(`✅ Access granted to ${pathname}`);
     return next();
   },
 );

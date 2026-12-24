@@ -34,7 +34,6 @@ class PWAService {
       // Set up update handling
       this.setupUpdateHandling();
 
-      console.log("PWA: Initialized successfully");
     } catch (error) {
       console.error("PWA: Initialization failed", error);
     }
@@ -53,7 +52,6 @@ class PWAService {
         scope: "/",
       });
 
-      console.log("PWA: Service Worker registered", this.registration.scope);
 
       // Handle service worker updates
       this.registration.addEventListener("updatefound", () => {
@@ -83,7 +81,6 @@ class PWAService {
     window.addEventListener("beforeinstallprompt", (event) => {
       event.preventDefault();
       this.installPrompt = event as any;
-      console.log("PWA: Install prompt available");
 
       // Dispatch custom event for UI components
       window.dispatchEvent(new CustomEvent("pwa-installable"));
@@ -91,7 +88,6 @@ class PWAService {
 
     // Handle successful installation
     window.addEventListener("appinstalled", () => {
-      console.log("PWA: App installed successfully");
       this.installPrompt = null;
 
       // Dispatch custom event
@@ -131,7 +127,6 @@ class PWAService {
       await this.installPrompt.prompt();
       const result = await this.installPrompt.userChoice;
 
-      console.log("PWA: Install prompt result", result.outcome);
 
       if (result.outcome === "accepted") {
         this.installPrompt = null;
@@ -203,7 +198,6 @@ class PWAService {
    * Notify about available updates
    */
   private notifyUpdate(): void {
-    console.log("PWA: Update available");
 
     // Dispatch custom event for UI components
     window.dispatchEvent(new CustomEvent("pwa-update-available"));
@@ -218,7 +212,6 @@ class PWAService {
       await Promise.all(
         cacheNames.map((cacheName) => caches.delete(cacheName)),
       );
-      console.log("PWA: All caches cleared");
     }
   }
 

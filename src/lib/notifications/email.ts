@@ -52,22 +52,6 @@ export async function sendTransactionalEmail(
   }
 }
 
-export async function sendWaitlistConfirmationEmail(
-  email: string,
-): Promise<boolean> {
-  return sendTransactionalEmail({
-    to: email,
-    subject: "You are on the MeshOS waitlist",
-    html: `
-      <div style="font-family:Arial,sans-serif;line-height:1.5">
-        <h2>You're on the waitlist</h2>
-        <p>Thanks for joining MeshOS early access.</p>
-        <p>We are building executive-function support for real daily stability.</p>
-      </div>
-    `,
-  });
-}
-
 export async function sendWelcomeEmail(email: string): Promise<boolean> {
   return sendTransactionalEmail({
     to: email,

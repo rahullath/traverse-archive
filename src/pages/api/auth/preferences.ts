@@ -129,7 +129,6 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
     }
 
     const updates = await request.json();
-    console.log("ðŸ”„ Updating preferences for user:", user.id);
 
     // Validate and sanitize updates
     const allowedFields = [
@@ -245,7 +244,6 @@ export const PUT: APIRoute = async ({ request, cookies }) => {
       );
     }
 
-    console.log("âœ… Preferences updated successfully");
 
     return new Response(
       JSON.stringify({
@@ -290,7 +288,6 @@ export const DELETE: APIRoute = async ({ cookies }) => {
       );
     }
 
-    console.log("ðŸ—‘ï¸ Resetting preferences to defaults for user:", user.id);
 
     const { data, error } = await serverAuth.supabase
       .from("user_preferences")
@@ -319,7 +316,6 @@ export const DELETE: APIRoute = async ({ cookies }) => {
       );
     }
 
-    console.log("âœ… Preferences reset to defaults");
 
     return new Response(
       JSON.stringify({
