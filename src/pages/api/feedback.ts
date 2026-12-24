@@ -5,36 +5,16 @@ import { parseFeedback, webhookText } from "../../lib/feedback";
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
-// Best effort, per server instance: enough to stop a loop or a bored script.
-const recent = new Map<string, number[]>();
-const WINDOW_MS = 10 * 60_000;
-const MAX_IN_WINDOW = 5;
-
-function tooMany(key: string, now = Date.now()): boolean {
-  const hits = (recent.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
-  hits.push(now);
-  recent.set(key, hits);
-  if (recent.size > 5000) recent.clear();
-  return hits.length > MAX_IN_WINDOW;
-}
-
 /**
  * POST /api/feedback: anyone can send feedback, signed in or not. Stored in
  * the feedback table (write-only from here) and, if FEEDBACK_WEBHOOK_URL is
  * set, posted to a Discord or Slack channel so it actually gets read.
+ * Rate limited in middleware (src/lib/net/rate-limit.ts).
  */
-export const POST: APIRoute = async ({ request, cookies, clientAddress }) => {
+export const POST: APIRoute = async ({ request, cookies }) => {
   const parsed = parseFeedback(await request.json().catch(() => null));
   if (parsed.ok === "bot") return json({ ok: true });
   if (!parsed.ok) return json({ error: "ValidationError", message: parsed.error }, 400);
-
-  let ip = "unknown";
-  try {
-    ip = clientAddress;
-  } catch {
-    /* not available in every runtime */
-  }
-  if (tooMany(ip)) return json({ error: "TooMany", message: "That's a few in a row. Try again in a little while." }, 429);
 
   const serverAuth = createServerAuth(cookies);
   const user = await serverAuth.getUser().catch(() => null);

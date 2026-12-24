@@ -106,7 +106,6 @@ export function setupAuthStateSync() {
                   }),
                 );
               }
-            } else {
             }
           }
           break;
@@ -127,7 +126,6 @@ export function setupAuthStateSync() {
 
               await syncSessionWithServer(session);
               isSyncing = false;
-            } else {
             }
           }
           break;

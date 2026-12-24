@@ -11,8 +11,6 @@ export function createServerClient(cookies: AstroCookies) {
       cookies: {
         get(name: string) {
           const cookie = cookies.get(name);
-          if (cookie?.value) {
-          }
           return cookie?.value;
         },
         set(name: string, value: string, options: any) {

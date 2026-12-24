@@ -124,7 +124,6 @@ if (typeof window !== "undefined") {
       console.warn("Session initialization error:", error.message);
     } else if (session) {
       // The auth state sync will handle the server sync automatically
-    } else {
     }
   });
 }

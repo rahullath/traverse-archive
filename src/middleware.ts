@@ -1,6 +1,7 @@
 import { defineMiddleware } from "astro:middleware";
 import { createServerAuth } from "./lib/auth/simple-multi-user";
 import { RouteClassifier } from "./lib/utils/route-classifier";
+import { limitFor, hit } from "./lib/net/rate-limit";
 
 const REDIRECTS: Record<string, string> = {
   "/dashboard":  "/today",
@@ -25,17 +26,7 @@ const route = defineMiddleware(
     const classification = RouteClassifier.classifyRoute(pathname);
 
     // Early return for static assets - skip all auth processing
-    if (classification.isStatic) {
-      // Only log static asset requests in development or when debugging
-      if (process.env.NODE_ENV === "development") {
-      }
-      return next();
-    }
-
-    // Conditional logging based on route type
-    if (classification.isPublic) {
-    } else {
-    }
+    if (classification.isStatic) return next();
 
     // Always allow API routes and public routes (except root which needs special handling)
     if (
@@ -99,7 +90,25 @@ const route = defineMiddleware(
 // API answers are per-user and change with every tap: never let a browser,
 // proxy or service worker keep one and hand it back later.
 export const onRequest = defineMiddleware(async (context, next) => {
+  const { pathname } = context.url;
+  if (pathname.startsWith("/api/")) {
+    // Every API route is rate limited per address, tighter for the costly
+    // ones (see src/lib/net/rate-limit.ts). This keeps one script from
+    // scraping or hammering what one person pays for.
+    let ip = "unknown";
+    try { ip = context.clientAddress; } catch { /* not in every runtime */ }
+    const limit = limitFor(pathname, context.request.method);
+    const wait = hit(`${limit.name}:${ip}`, limit);
+    if (wait > 0) {
+      return new Response(JSON.stringify({ error: "TooMany", message: "That's a lot in a row. Try again in a moment." }), {
+        status: 429,
+        headers: { "Content-Type": "application/json", "Cache-Control": "no-store", "Retry-After": String(Math.ceil(wait / 1000)) },
+      });
+    }
+  }
   const response = (await route(context, next)) as Response;
+  // Opt out of text and data mining for AI training (EU TDM reservation).
+  try { response.headers.set("tdm-reservation", "1"); } catch { /* immutable redirect */ }
   if (context.url.pathname.startsWith("/api/")) {
     try {
       response.headers.set("Cache-Control", "no-store");
