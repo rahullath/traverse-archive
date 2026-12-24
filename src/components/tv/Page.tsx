@@ -33,7 +33,7 @@ export function Page({ children, header, motion = true, theme, density, active, 
         </main>
       </div>
       {nav && <Footer active={active} />}
-      {active && <Tour theme={theme ?? undefined} />}
+      {active && <Tour page={active} theme={theme ?? undefined} />}
     </div>
   );
 }

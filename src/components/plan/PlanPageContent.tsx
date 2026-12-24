@@ -427,10 +427,14 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
           title={day === 'today' ? 'What is fixed for the rest of today?' : 'What is fixed tomorrow?'}
           caption="A class, a shift, an appointment, a friend coming over. Things that happen whether you act or not. Add as many as the day has."
         >
+          <details className="tv-explain">
+            <summary>What’s an anchor?</summary>
+            <p>Something fixed in time that you have to be ready for: it starts whether you are or not. traverse works back from each one to tell you when to start getting ready and when to leave. Everything else in the day stays free.</p>
+          </details>
           {daySwitch}
 
           {anchors.length > 0 && (
-            <ol className="tv-plan-anchors" aria-label={`anchors for ${dayLabel}`}>
+            <ol className="tv-plan-anchors" aria-label={`anchors for ${dayLabel}`} data-tour-target="anchor-details">
               {anchors.map(a => (
                 <li key={a.key}>
                   <span className="tv-mono tv-plan-anchors__time">{formatTime(a.startISO, timeFormat)}</span>
@@ -453,7 +457,7 @@ function PlanPageContent({ voice, theme, density, motion = true, timeFormat = 'c
             </button>
           ))}
 
-          <div className="tv-card">
+          <div className="tv-card" data-tour-target="add-anchor">
             <div className="tv-label">{anchors.length ? 'add another' : 'type one'}</div>
             <input
               className="tv-ui"

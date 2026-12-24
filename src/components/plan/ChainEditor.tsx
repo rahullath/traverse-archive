@@ -164,7 +164,7 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
     : 'saved';
 
   return (
-    <details className="tv-now-day tv-chain" open={open || undefined} onToggle={e => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+    <details className="tv-now-day tv-chain" data-tour-target="chain" open={open || undefined} onToggle={e => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary className="tv-label">
         {isDefault && status === 'idle'
           ? 'your chain · not set up yet'
@@ -175,6 +175,12 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
         else can be flipped on the day. When time is short, Today offers the small versions first, and only “if time”
         steps are ever suggested for skipping.
       </p>}
+      {!isDefault && (
+        <details className="tv-explain">
+          <summary>What’s a keystone?</summary>
+          <p>The one step that makes the rest happen, like getting out of bed or a shower. Today protects it first. “Needed” steps come next; “if time” steps are the only ones ever offered for skipping.</p>
+        </details>
+      )}
 
       {status === 'loading' && <p className="tv-ui-s">loading…</p>}
       {status === 'load-error' && (
@@ -228,7 +234,7 @@ export function ChainEditor({ startOpen = false, saveDelay = 700 }: { startOpen?
                   <button type="button" className="tv-close tv-chain__tap" aria-label={`remove ${s.name || 'step'}`} onClick={() => remove(i)}>×</button>
                 </div>
                 {s.why && <p className="tv-ui-s tv-chain__why">{s.why}</p>}
-                <div className="tv-chain__line tv-chain__line--small">
+                <div className="tv-chain__line tv-chain__line--small" data-tour-target={s.small ? 'chain-small-set' : 'chain-small'}>
                   <span className="tv-ui-s">small</span>
                   <input
                     className="tv-field__input tv-chain__smallname"
